@@ -116,8 +116,9 @@ Only for frames on a terminal, and only when the title changed."
       (let ((inhibit-read-only t))
         (goto-char (point-max))
         (insert "\n No notes yet.  Ctrl+N makes one.\n")))
+    ;; The same line as before, and never the column names' line.
     (goto-char (point-min))
-    (forward-line (1- line))))
+    (forward-line (max 1 (1- line)))))
 
 (defun zydra-notes-view ()
   "Show the Notes list in the selected window."
@@ -157,9 +158,7 @@ Only for frames on a terminal, and only when the title changed."
   "Make a note called TITLE with TAGS, and open it."
   (interactive
    (list (read-string "New note's title: ")
-         (completing-read-multiple
-          "Tags (comma between, Enter for none): "
-          (seq-uniq (seq-mapcat (lambda (note) (plist-get note :tags)) (zydra-notes-all))))))
+         (split-string (read-string "Tags, spaces between (Enter for none): ") "[ ,]+" t)))
   (find-file (zydra-notes-create title tags ""))
   (goto-char (point-max)))
 

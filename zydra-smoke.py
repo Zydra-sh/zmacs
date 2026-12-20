@@ -210,6 +210,25 @@ try:
         if term.title() != title:
             fail("title %r, expected %r" % (term.title(), title), term)
         print("== %s view\n%s" % (view, term.dump()))
+        if view == "notes":
+            # Enter opens the newest note, Esc comes back, Ctrl+N makes one.
+            term.send(b"\r")
+            term.wait_for("Buy bread", "Linked from: Rome trip")
+            if term.title() != "Groceries":
+                fail("an open note's title is %r" % term.title(), term)
+            term.send(b"\x1b")
+            term.wait_for("Rome trip", "travel", "Ctrl+N")
+            if term.title() != "Notes":
+                fail("Esc left the title at %r" % term.title(), term)
+            term.send(b"\x0e")
+            term.wait_for("New note's title:")
+            term.send(b"Smoke test\r")
+            term.wait_for("Tags, spaces between")
+            term.send(b"smoke\r")
+            term.wait_for("#+title:      Smoke test", "#+filetags:   :smoke:")
+            if term.title() != "Smoke test":
+                fail("a new note's title is %r" % term.title(), term)
+            print("== after Enter, Esc and Ctrl+N\n%s" % term.dump())
         term.send(b"\x17")  # Ctrl+W closes the window.
         term.wait_closed()
         term.kill()
