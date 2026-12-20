@@ -376,16 +376,16 @@ Say hello. {{{boom}}}
                              (zydra-jobs-tests--read file)))
       ;; A bare hour on the day picked in the Calendar.
       (zydra-jobs-tests--answering '("Later" "9:15" "none" "Hi.")
-                                   #'zydra-jobs-new-job (encode-time (list 0 0 0 3 6 2099 nil -1 nil)))
-      (should (string-search "* TODO Later :agent:\nSCHEDULED: <2099-06-03 Wed 09:15>\n"
+                                   #'zydra-jobs-new-job (encode-time (list 0 0 0 5 6 2030 nil -1 nil)))
+      (should (string-search "* TODO Later :agent:\nSCHEDULED: <2030-06-05 Wed 09:15>\n"
                              (zydra-jobs-tests--read file)))
       ;; A date alone: no hour.
-      (zydra-jobs-tests--answering '("Dated" "2099-06-04" "weekly" "Hi.")
+      (zydra-jobs-tests--answering '("Dated" "2030-06-06" "weekly" "Hi.")
                                    #'zydra-jobs-new-job)
-      (should (string-search "* TODO Dated :agent:\nSCHEDULED: <2099-06-04 Thu +1w>\n"
+      (should (string-search "* TODO Dated :agent:\nSCHEDULED: <2030-06-06 Thu +1w>\n"
                              (zydra-jobs-tests--read file)))
       (should-error (zydra-jobs-tests--answering '("" ) #'zydra-jobs-new-job) :type 'user-error)
-      (should-error (zydra-jobs-tests--answering '("Title" "2099-06-04" "none" " ") #'zydra-jobs-new-job)
+      (should-error (zydra-jobs-tests--answering '("Title" "2030-06-06" "none" " ") #'zydra-jobs-new-job)
                     :type 'user-error))))
 
 ;;;; Reschedule
