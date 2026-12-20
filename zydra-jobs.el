@@ -298,6 +298,10 @@ prompt.  The heading is TODO, tagged :agent:, with a fresh :ID:."
                                  instruction "\n"))))
                   :object-type 'alist)))))
 
+;; Org sets this when the answer had an hour, but only where it's bound
+;; dynamically, and org.el's defvar has no value: say it's special here.
+(defvar org-time-was-given)
+
 (defun zydra-jobs-new-job (&optional day)
   "Ask for a job's title, time, repeat and instruction; write it to jobs.org.
 DAY (a time) is the day a bare hour means; today by default."

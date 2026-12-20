@@ -7,6 +7,7 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'ert)
 (require 'zydra-jobs)
 
@@ -355,6 +356,37 @@ Say hello. {{{boom}}}
     (should-error (zydra-jobs-new "Title" (current-time) t "daily" " \n "))
     (should-error (zydra-jobs-new "Title" (current-time) t "hourly" "Hi."))
     (should-not (file-exists-p (expand-file-name "jobs.org" dir)))))
+
+(defun zydra-jobs-tests--answering (answers function &rest args)
+  "Call FUNCTION with ARGS, the minibuffer answering ANSWERS in turn."
+  (cl-letf* ((next (lambda (&rest _) (or (pop answers) (error "Asked one question too many"))))
+             ((symbol-function 'read-string) next)
+             ((symbol-function 'read-from-minibuffer) next)
+             ((symbol-function 'completing-read) next))
+    (apply function args)
+    (should-not answers)))
+
+(ert-deftest zydra-jobs-new-job-asks ()
+  (zydra-jobs-tests--in-folder
+    (let ((file (expand-file-name "jobs.org" dir)))
+      ;; A date and an hour: the hour stays.
+      (zydra-jobs-tests--answering '("Morning digest" "2026-12-22 8:00" "daily" "Read mail.")
+                                   #'zydra-jobs-new-job)
+      (should (string-search "* TODO Morning digest :agent:\nSCHEDULED: <2026-12-22 Tue 08:00 +1d>\n"
+                             (zydra-jobs-tests--read file)))
+      ;; A bare hour on the day picked in the Calendar.
+      (zydra-jobs-tests--answering '("Later" "9:15" "none" "Hi.")
+                                   #'zydra-jobs-new-job (encode-time (list 0 0 0 3 6 2099 nil -1 nil)))
+      (should (string-search "* TODO Later :agent:\nSCHEDULED: <2099-06-03 Wed 09:15>\n"
+                             (zydra-jobs-tests--read file)))
+      ;; A date alone: no hour.
+      (zydra-jobs-tests--answering '("Dated" "2099-06-04" "weekly" "Hi.")
+                                   #'zydra-jobs-new-job)
+      (should (string-search "* TODO Dated :agent:\nSCHEDULED: <2099-06-04 Thu +1w>\n"
+                             (zydra-jobs-tests--read file)))
+      (should-error (zydra-jobs-tests--answering '("" ) #'zydra-jobs-new-job) :type 'user-error)
+      (should-error (zydra-jobs-tests--answering '("Title" "2099-06-04" "none" " ") #'zydra-jobs-new-job)
+                    :type 'user-error))))
 
 ;;;; Reschedule
 
