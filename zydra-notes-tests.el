@@ -169,7 +169,9 @@ and that what emacsclient prints for it reads back as a JSON string."
       (unwind-protect
           (progn
             (make-symbolic-link outside (expand-file-name "20261221T140301--link.org" dir))
-            (should-error (zydra-notes-append "20261221T140301" "x"))
+            ;; A link is no note: not followed, not written through.
+            (should (equal (should-error (zydra-notes-append "20261221T140301" "x"))
+                           '(error "No note 20261221T140301")))
             (should (equal (zydra-notes-tests--read outside) "secret\n")))
         (delete-file outside)))))
 

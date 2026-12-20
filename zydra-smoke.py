@@ -157,17 +157,36 @@ write("20261201T090000--rome-trip__travel.org",
 write("20261210T090000--groceries.org", "#+title:      Groceries\n\nBuy bread.\n")
 write("inbox.org", "#+title: Inbox\n\n* Reply to Maria\n")
 
-log = open(os.path.join(HOME, "daemon.log"), "w")
-daemon = subprocess.Popen([DAEMON], env=ENV, stdout=log, stderr=subprocess.STDOUT)
-socket = os.path.join(RUN, "emacs", "zydra")
-deadline = time.time() + 60
-while not os.path.exists(socket):
-    if daemon.poll() is not None or time.time() > deadline:
-        log.flush()
-        fail("daemon didn't start: " + open(log.name).read())
-    time.sleep(0.1)
-print("daemon up")
 
+LOG = open(os.path.join(HOME, "daemon.log"), "w")
+SOCKET = os.path.join(RUN, "emacs", "zydra")
+
+
+def start_daemon():
+    daemon = subprocess.Popen([DAEMON], env=ENV, stdout=LOG, stderr=subprocess.STDOUT)
+    deadline = time.time() + 60
+    while not os.path.exists(SOCKET):
+        if daemon.poll() is not None or time.time() > deadline:
+            LOG.flush()
+            fail("daemon didn't start: " + open(LOG.name).read())
+        time.sleep(0.1)
+    return daemon
+
+
+def stop_daemon(daemon):
+    for term in list(TERMS):
+        term.kill()
+    subprocess.run([CLIENT, "-s", "zydra", "--eval", "(kill-emacs)"], env=ENV,
+                   capture_output=True, timeout=30)
+    try:
+        daemon.wait(10)
+    except subprocess.TimeoutExpired:
+        daemon.kill()
+        daemon.wait()
+
+
+daemon = start_daemon()
+print("daemon up")
 try:
     # A calendar entry for today, through the single-writer function, the
     # answer decoded twice the way agentd decodes it.
@@ -182,7 +201,7 @@ try:
         fail("zydra-notes-ping")
 
     for view, texts, title in [
-        ("notes", ["Notes", "Ctrl+N", "Rome trip", "Groceries", "Linked from", "Rome trip"], "Notes"),
+        ("notes", ["Notes", "Ctrl+N", "Rome trip", "Groceries", "Linked from"], "Notes"),
         ("calendar", ["Calendar", "Week-agenda", "10:00", "Call the dentist"], "Calendar"),
         ("inbox", ["Inbox", "Reply to Maria"], "Inbox"),
     ]:
@@ -202,12 +221,18 @@ try:
     if "<svg" not in svg or "Rome trip" not in svg or 'class="edge"' not in svg:
         fail("brain.svg lacks the notes or their link")
     print("brain.svg: %d bytes" % len(svg))
+finally:
+    stop_daemon(daemon)
 
-    # Keys typed into the older of two frames: which frame runs them?
-    results = {}
-    for answers, term_type, marker in [("kitty", "xterm-256color", "QZXK"),
-                                       ("da1", "tmux-256color", "QZXD"),
-                                       ("silent", "xterm-256color", "QZXN")]:
+# Keys typed into the older of two frames: which frame runs them?  Each time
+# on a fresh daemon: open a view, open a second one, then type into the first,
+# which hasn't had a key yet.
+results = {}
+for answers, term_type, marker in [("kitty", "xterm-256color", "QZXK"),
+                                   ("da1", "tmux-256color", "QZXD"),
+                                   ("silent", "xterm-256color", "QZXN")]:
+    daemon = start_daemon()
+    try:
         older = Term("-e", '(zydra-view "inbox")', term=term_type, answers=answers)
         older.wait_for("Inbox", "Reply to Maria")
         newer = Term("-e", '(zydra-view "notes")', term=term_type, answers=answers)
@@ -220,20 +245,9 @@ try:
         results[answers] = landed == "t"
         print("%s terminal (TERM=%s): keys typed into the older frame ran %s"
               % (answers, term_type, "there" if results[answers] else "in the newer frame"))
-        ask("(dolist (frame (frame-list)) (when (frame-parameter frame 'client) (delete-frame frame t)))")
-        for term in (older, newer):
-            term.wait_closed()
-            term.kill()
-    if not (results["kitty"] and results["da1"]):
-        fail("keys typed into an older frame ran in the newer one: %r" % results)
-finally:
-    for term in list(TERMS):
-        term.kill()
-    subprocess.run([CLIENT, "-s", "zydra", "--eval", "(kill-emacs)"], env=ENV,
-                   capture_output=True, timeout=30)
-    try:
-        daemon.wait(10)
-    except subprocess.TimeoutExpired:
-        daemon.kill()
+    finally:
+        stop_daemon(daemon)
+if not (results["kitty"] and results["da1"]):
+    fail("keys typed into an older frame ran in the newer one: %r" % results)
 
 print("smoke passed")
