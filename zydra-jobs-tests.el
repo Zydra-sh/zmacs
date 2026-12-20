@@ -219,6 +219,21 @@ Say hello. {{{boom}}}
       (should-not (file-exists-p marker))
       (delete-directory (file-name-directory marker) t))))
 
+(ert-deftest zydra-jobs-export-setup-files ()
+  (zydra-jobs-tests--in-folder
+    ;; A plain setup file still counts (its done keyword here)...
+    (zydra-jobs-tests--write (expand-file-name "setup.txt" dir) "#+TODO: TODO | SHIPPED\n")
+    (zydra-jobs-tests--write (expand-file-name "a.org" dir)
+                             "#+SETUPFILE: setup.txt\n* SHIPPED Old :agent:\nA.\n* TODO New :agent:\nB.\n")
+    ;; ...a device or a URL reads as nothing: no endless read, no download,
+    ;; and the other jobs are still there.
+    (zydra-jobs-tests--write (expand-file-name "b.org" dir)
+                             "#+SETUPFILE: /dev/zero\n#+SETUPFILE: https://example.com/setup.org\n* Kept :agent:\nC.\n")
+    (let ((inhibit-message t))
+      (should (equal (mapcar (lambda (job) (alist-get 'title job))
+                             (zydra-jobs-tests--export dir zydra-jobs-tests--from zydra-jobs-tests--to))
+                     '("New" "Kept"))))))
+
 ;;;; The program
 
 (defvar zydra-jobs-tests--program (getenv "ZYDRA_JOBS_EXPORT")

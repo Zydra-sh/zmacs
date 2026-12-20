@@ -15,16 +15,29 @@
 ;;
 ;;   emacs --batch -Q -L SITE-LISP -l zydra-jobs -f zydra-jobs-export-batch -- DIR FROM TO
 ;;
-;; and prints {"jobs": [{"id", "file", "heading", "title", "tags",
-;; "properties", "body", "schedule", "next"}]}.  It reads each file into a
-;; buffer that visits nothing, so no file-local variables, no `eval:' and
-;; no Babel; diary sexps are never evaluated.  A job's times are its
-;; SCHEDULED, its DEADLINE and the active timestamps in its heading and
-;; body; "next" holds the first 16 of them between FROM (inclusive) and TO
-;; (exclusive), unix seconds.  A repeater (+1d, ++1w, .+2h) counts from the
-;; timestamp as written, the way the agenda shows it; the three kinds only
-;; differ when you mark a heading done.  DONE headings (by the file's own
-;; #+TODO: too) are no jobs.
+;; and prints {"jobs": [...]}, one object per job, files by name, headings
+;; in file order:
+;;
+;;   id          :ID:, or FILE::TITLE without one
+;;   file        the file's name in DIR
+;;   heading     the heading line as written ("* TODO Title   :agent:x:")
+;;   title       the heading without stars, keyword, priority and tags
+;;   tags        its own tags, in written order (not inherited ones)
+;;   properties  its property drawer, keys upper-case
+;;   body        its text up to the next heading, without the planning
+;;               line, drawers and lines of only timestamps, unindented
+;;   schedule    its timestamps as written, space-separated
+;;   next        up to 16 times, unix seconds, in [FROM, TO)
+;;
+;; It reads each file into a buffer that visits nothing, so no file-local
+;; variables, no `eval:' and no Babel; diary sexps are never evaluated, and
+;; #+SETUPFILE: reads only plain local files (never a URL, a device or a
+;; pipe).  A job's times are its SCHEDULED, its DEADLINE and the active
+;; timestamps in its heading and body.  A repeater (+1d, ++1w, .+2h) counts
+;; from the timestamp as written, the way the agenda shows it; the three
+;; kinds only differ when you mark a heading done.  Date-only timestamps
+;; mean local midnight.  DONE headings (by the file's own #+TODO: too) are
+;; no jobs.
 ;;
 ;; Calendar's "New job" (`zydra-jobs-new-job', key j) writes a job into
 ;; jobs.org through `zydra-org-add-entry'.  agentd moves one with
@@ -38,6 +51,7 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
 (require 'org)
@@ -171,6 +185,16 @@ timestamps, its common indentation removed."
                                         #'<)
                                   zydra-jobs-max-next))))))
 
+(defun zydra-jobs--setup-file (read)
+  "READ, `org-file-contents', for plain local files only.
+A #+SETUPFILE: that is a URL, a device or a pipe reads as empty: no
+download, no endless read."
+  (lambda (file &rest args)
+    (if (and (not (string-match-p "\\`[a-zA-Z][-a-zA-Z0-9+.]*://" file))
+             (file-regular-p (expand-file-name file)))
+        (apply read file args)
+      "")))
+
 (defun zydra-jobs--file-jobs (file from to)
   "The jobs in FILE, with their times in [FROM, TO).
 FILE goes into a buffer that visits nothing: no file-local variables,
@@ -183,8 +207,13 @@ no mode hooks, nothing in it runs."
           (org-resource-download-policy nil)
           (default-directory (file-name-directory file))
           (coding-system-for-read 'utf-8))
-      (insert-file-contents file)
-      (delay-mode-hooks (org-mode))
+      (condition-case err
+          (progn
+            (insert-file-contents file)
+            (cl-letf (((symbol-function 'org-file-contents)
+                       (zydra-jobs--setup-file (symbol-function 'org-file-contents))))
+              (delay-mode-hooks (org-mode))))
+        (error (error "%s: %s" (file-name-nondirectory file) (error-message-string err))))
       (org-element-map (org-element-parse-buffer) 'headline
         (lambda (headline)
           (and (member zydra-jobs-tag (org-element-property :tags headline))
