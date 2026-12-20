@@ -67,7 +67,7 @@ def fail(message, term=None):
 class Term:
     """emacsclient -t on a pty, its screen drawn by pyte."""
 
-    def __init__(self, *args, term="xterm-256color", answers="kitty"):
+    def __init__(self, *args, term="xterm-256color", answers="kitty", cmd=None):
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", LINES, COLUMNS, 0, 0))
         self.master = master
@@ -80,7 +80,7 @@ class Term:
         self.lock = threading.Lock()
         env = dict(ENV, TERM=term)
         self.proc = subprocess.Popen(
-            [CLIENT, "-s", SERVER, "-t", *args], stdin=slave, stdout=slave, stderr=slave,
+            cmd or [CLIENT, "-s", SERVER, "-t", *args], stdin=slave, stdout=slave, stderr=slave,
             env=env, start_new_session=True,
             preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
         os.close(slave)
@@ -273,5 +273,15 @@ for answers, term_type, marker in [("kitty", "xterm-256color", "QZXK"),
         stop_daemon(daemon)
 if not (results["kitty"] and results["da1"]):
     fail("keys typed into an older frame ran in the newer one: %r" % results)
+
+# bin/zydra-emacs-view (the local desktop's launcher rows) with no daemon
+# running: it starts one and shows the view.
+view = Term(cmd=[os.path.join(os.path.dirname(DAEMON), "zydra-emacs-view"), "inbox"])
+try:
+    view.wait_for("Inbox", "Reply to Maria", timeout=60)
+    print("zydra-emacs-view started the daemon and showed the Inbox")
+finally:
+    view.kill()
+    subprocess.run([CLIENT, "-s", SERVER, "--eval", "(kill-emacs)"], env=ENV, capture_output=True, timeout=30)
 
 print("smoke passed")

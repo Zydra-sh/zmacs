@@ -3,7 +3,8 @@
 #
 #   emacs    emacs-nox with the pinned packages (Denote, from nixpkgs)
 #   package  share/emacs/site-lisp/zydra-*.el{,c}, byte-compiled with warnings
-#            as errors, and bin/zydra-emacs-daemon
+#            as errors, bin/zydra-emacs-daemon and bin/zydra-emacs-view (a
+#            view in this terminal, starting the daemon when none answers)
 #   check    the ERT tests against that build, then a PTY smoke: the daemon
 #            from bin/zydra-emacs-daemon, each view in emacsclient -t on a
 #            pty, the screen read back with pyte
@@ -39,6 +40,13 @@ let
       --replace-fail @emacs@ ${emacsWithPackages} \
       --replace-fail @lisp@ $lisp
     chmod +x $out/bin/zydra-emacs-daemon
+    substitute ${./zydra-emacs-view.sh} $out/bin/zydra-emacs-view \
+      --replace-fail @shell@ ${pkgs.runtimeShell} \
+      --replace-fail @emacs@ ${emacsWithPackages} \
+      --replace-fail @setsid@ ${pkgs.util-linux}/bin/setsid \
+      --replace-fail @sleep@ ${pkgs.coreutils}/bin/sleep \
+      --replace-fail @out@ $out
+    chmod +x $out/bin/zydra-emacs-view
   '';
   python = pkgs.python3.withPackages (ps: [ ps.pyte ]);
   # The daemon tests and the smoke need ptys; the build sandbox has /dev/pts.
