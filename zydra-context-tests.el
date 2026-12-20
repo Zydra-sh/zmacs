@@ -26,10 +26,11 @@ backslash or a raw newline inside fails the test."
   (should (stringp json))
   (should (string-match-p "\\`[[:ascii:]]*\\'" json))
   (should-not (string-search "\n" json))
-  ;; What emacsclient --eval prints is what the desktop reads back.
-  (should (equal (zydra-context-tests--unquote
-                  (string-trim-right (with-output-to-string (pp json))))
-                 json))
+  ;; What emacsclient --eval prints is what the desktop reads back, either by
+  ;; undoing the two escapes or as a JSON string literal.
+  (let ((printed (string-trim-right (with-output-to-string (pp json)))))
+    (should (equal (zydra-context-tests--unquote printed) json))
+    (should (equal (json-parse-string (concat "[" printed "]")) (vector json))))
   (let ((object (json-parse-string json :object-type 'alist :null-object nil)))
     (should (equal (mapcar #'car object) '(file mode line region)))
     object))

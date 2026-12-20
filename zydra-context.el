@@ -18,8 +18,10 @@
 ;; emacsclient prints the string as Lisp does: in double quotes, with \" and
 ;; \\ escaped.  The JSON is pure ASCII (other characters as \uXXXX) and has no
 ;; raw newlines, so those are the only escapes: a reader drops the quotes and
-;; turns \" into " and \\ into \.  With no frame on the terminal the call
-;; fails, and emacsclient prints "*ERROR*: ..." and exits 1.
+;; turns \" into " and \\ into \.  The printed form is also a JSON string
+;; literal, so a JSON parser can read it twice instead.  With no frame on
+;; the terminal the call fails, and emacsclient prints "*ERROR*: ..." and
+;; exits 1.
 
 ;;; Code:
 
