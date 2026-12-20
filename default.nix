@@ -3,7 +3,7 @@
 #
 #   emacs    emacs-nox with the pinned packages (Denote, from nixpkgs)
 #   package  share/emacs/site-lisp/zydra-*.el{,c}, byte-compiled with warnings
-#            as errors, and bin/zydra-emacs-daemon
+#            as errors, bin/zydra-emacs-daemon and bin/zydra-jobs-export
 #   check    the ERT tests against that build, then a PTY smoke: the daemon
 #            from bin/zydra-emacs-daemon, each view in emacsclient -t on a
 #            pty, the screen read back with pyte
@@ -23,6 +23,7 @@ let
   lisp = [
     ./zydra-context.el
     ./zydra-notes.el
+    ./zydra-jobs.el
     ./zydra-views.el
     ./zydra-init.el
     ./zydra-daemon.el
@@ -39,6 +40,11 @@ let
       --replace-fail @emacs@ ${emacsWithPackages} \
       --replace-fail @lisp@ $lisp
     chmod +x $out/bin/zydra-emacs-daemon
+    substitute ${./zydra-jobs-export.sh} $out/bin/zydra-jobs-export \
+      --replace-fail @shell@ ${pkgs.runtimeShell} \
+      --replace-fail @emacs@ ${emacsWithPackages} \
+      --replace-fail @lisp@ $lisp
+    chmod +x $out/bin/zydra-jobs-export
   '';
   python = pkgs.python3.withPackages (ps: [ ps.pyte ]);
   # The daemon tests and the smoke need ptys; the build sandbox has /dev/pts.
@@ -55,9 +61,11 @@ let
         cp ${package}/share/emacs/site-lisp/* .
         cp ${./zydra-context-tests.el} zydra-context-tests.el
         cp ${./zydra-notes-tests.el} zydra-notes-tests.el
+        cp ${./zydra-jobs-tests.el} zydra-jobs-tests.el
         export ZYDRA_EMACS_DAEMON=${package}/bin/zydra-emacs-daemon
+        export ZYDRA_JOBS_EXPORT=${package}/bin/zydra-jobs-export
         HOME=$TMPDIR emacs -Q --batch -L . -l zydra-context-tests -l zydra-notes-tests \
-          -f ert-run-tests-batch-and-exit
+          -l zydra-jobs-tests -f ert-run-tests-batch-and-exit
         python3 ${./zydra-smoke.py} ${package}/bin/zydra-emacs-daemon ${emacsWithPackages}/bin/emacsclient
         touch $out
       '';

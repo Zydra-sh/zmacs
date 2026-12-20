@@ -5,7 +5,8 @@
 ;;   emacsclient -s zydra -t -e '(zydra-view "notes")'
 ;;
 ;; with "notes" (the notes, newest first), "calendar" (org-agenda's week
-;; over the notes folder) or "inbox" (~/notes/inbox.org).  A view shows one
+;; over the notes folder; j there writes a new agent job, see zydra-jobs.el)
+;; or "inbox" (~/notes/inbox.org).  A view shows one
 ;; buffer with a one-line header (its name and a few keys) and sets the
 ;; terminal's title to its name, which Zydra shows as the window's title.
 ;;
@@ -26,6 +27,7 @@
 (require 'org-agenda)
 (require 'denote)
 (require 'zydra-notes)
+(require 'zydra-jobs)
 
 (defcustom zydra-brain-dot "@dot@"
   "Graphviz's dot program, which draws the Brain view."
@@ -179,14 +181,33 @@ Only for frames on a terminal, and only when the title changed."
 (defconst zydra-calendar-buffer "*Calendar*"
   "The Calendar view's agenda buffer.")
 
+(defun zydra-calendar-new-job ()
+  "Ask for a new job and write it to jobs.org; a bare hour means the
+day at point."
+  (interactive)
+  (let ((day (org-get-at-bol 'day)))
+    (zydra-jobs-new-job
+     (and day (/= day (org-today))
+          (let ((date (calendar-gregorian-from-absolute day)))
+            (encode-time (list 0 0 0 (nth 1 date) (nth 0 date) (nth 2 date) nil -1 nil)))))))
+
+(defvar-keymap zydra-calendar-mode-map
+  :doc "Keys the Calendar adds to org-agenda's."
+  "j" #'zydra-calendar-new-job)
+
+(define-minor-mode zydra-calendar-mode
+  "The Calendar view's own keys."
+  :keymap zydra-calendar-mode-map)
+
 (defun zydra-calendar--setup ()
-  "Give the Calendar's agenda buffer its title and header, after each redo."
+  "Give the Calendar's agenda buffer its title, header and keys, after each redo."
   (when (equal (buffer-name) zydra-calendar-buffer)
     (setq-local zydra-title "Calendar")
     (setq-local mode-line-format nil)
     (setq-local header-line-format
                 (zydra-views-header "Calendar" '("d" "day") '("w" "week") '("." "today")
-                                    '("Enter" "open") '("Ctrl+W" "close")))))
+                                    '("j" "new job") '("Enter" "open") '("Ctrl+W" "close")))
+    (zydra-calendar-mode 1)))
 
 (defun zydra-calendar-view ()
   "Show this week of the notes folder's org files with org-agenda."
