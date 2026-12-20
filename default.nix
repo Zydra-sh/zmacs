@@ -9,7 +9,13 @@
 #            pty, the screen read back with pyte
 {
   pkgs,
-  emacs ? pkgs.emacs-nox,
+  # Without native compilation and mailutils: 162 MiB more in the guest
+  # image instead of 806 MiB (gcc and libgccjit at run time); the views
+  # are byte-compiled elisp and need neither (p46/ZpkmP1/emacs-size).
+  emacs ? pkgs.emacs-nox.override {
+    withNativeCompilation = false;
+    withMailutils = false;
+  },
 }:
 let
   emacsWithPackages = emacs.pkgs.withPackages (epkgs: [ epkgs.denote ]);
