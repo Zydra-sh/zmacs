@@ -35,6 +35,11 @@ NOTES = os.path.join(HOME, "notes")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XDG_")}
 ENV.update(HOME=HOME, XDG_RUNTIME_DIR=RUN, LANG="C.UTF-8")
 ENV.pop("COLORTERM", None)
+# The socket by absolute path, as the cloud desktop runs it (its daemon is in
+# a sandbox and puts the socket in a folder the desktop binds in, 0700).
+SERVER = os.path.join(HOME, "zydra-emacs", "server")
+os.makedirs(os.path.dirname(SERVER), mode=0o700)
+ENV["ZYDRA_EMACS_SERVER"] = SERVER
 COLUMNS, LINES = 100, 30
 
 # What each kind of terminal answers.  Kitty answers DA1, DA2, XTVERSION and
@@ -75,7 +80,7 @@ class Term:
         self.lock = threading.Lock()
         env = dict(ENV, TERM=term)
         self.proc = subprocess.Popen(
-            [CLIENT, "-s", "zydra", "-t", *args], stdin=slave, stdout=slave, stderr=slave,
+            [CLIENT, "-s", SERVER, "-t", *args], stdin=slave, stdout=slave, stderr=slave,
             env=env, start_new_session=True,
             preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
         os.close(slave)
@@ -139,7 +144,7 @@ TERMS = []
 
 def ask(form):
     """Evaluate FORM in the daemon; what emacsclient printed."""
-    out = subprocess.run([CLIENT, "-s", "zydra", "--eval", form], env=ENV,
+    out = subprocess.run([CLIENT, "-s", SERVER, "--eval", form], env=ENV,
                          capture_output=True, text=True, timeout=30)
     if out.returncode != 0:
         fail("emacsclient --eval %s: %s%s" % (form, out.stdout, out.stderr))
@@ -159,7 +164,7 @@ write("inbox.org", "#+title: Inbox\n\n* Reply to Maria\n")
 
 
 LOG = open(os.path.join(HOME, "daemon.log"), "w")
-SOCKET = os.path.join(RUN, "emacs", "zydra")
+SOCKET = SERVER
 
 
 def start_daemon():
@@ -176,7 +181,7 @@ def start_daemon():
 def stop_daemon(daemon):
     for term in list(TERMS):
         term.kill()
-    subprocess.run([CLIENT, "-s", "zydra", "--eval", "(kill-emacs)"], env=ENV,
+    subprocess.run([CLIENT, "-s", SERVER, "--eval", "(kill-emacs)"], env=ENV,
                    capture_output=True, timeout=30)
     try:
         daemon.wait(10)
