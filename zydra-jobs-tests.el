@@ -225,7 +225,8 @@ Say hello. {{{boom}}}
 
 (defun zydra-jobs-tests--run (&rest args)
   "Run the program with ARGS in a new HOME: (STATUS STDOUT STDERR)."
-  (let* ((home (make-temp-file "zydra-home" t))
+  (let* ((home (file-name-as-directory (make-temp-file "zydra-home" t)))
+         (default-directory home)
          (process-environment (cons (concat "HOME=" home) process-environment))
          (err (make-temp-file "zydra-stderr")))
     (unwind-protect
