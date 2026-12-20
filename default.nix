@@ -1,30 +1,62 @@
-# ZPKM's elisp for the guest's Emacs daemon (spec v2 section 6), byte-compiled
-# with warnings as errors, and its ERT tests run against that build. For now
-# that is zydra-context.el, which the prompt box asks what an Emacs view shows.
-# package goes on the daemon's load path; check is a flake check.
+# ZPKM's Emacs (spec v2 section 6, v1 section 5): the daemon's elisp, its
+# start script and the Emacs it runs on.
+#
+#   emacs    emacs-nox with the pinned packages (Denote, from nixpkgs)
+#   package  share/emacs/site-lisp/zydra-*.el{,c}, byte-compiled with warnings
+#            as errors, and bin/zydra-emacs-daemon
+#   check    the ERT tests against that build, then a PTY smoke: the daemon
+#            from bin/zydra-emacs-daemon, each view in emacsclient -t on a
+#            pty, the screen read back with pyte
 {
   pkgs,
   emacs ? pkgs.emacs-nox,
 }:
 let
-  package = pkgs.runCommand "zpkm-emacs" { nativeBuildInputs = [ emacs ]; } ''
+  emacsWithPackages = emacs.pkgs.withPackages (epkgs: [ epkgs.denote ]);
+  dot = "${pkgs.graphviz-nox}/bin/dot";
+  lisp = [
+    ./zydra-context.el
+    ./zydra-notes.el
+    ./zydra-views.el
+    ./zydra-init.el
+    ./zydra-daemon.el
+  ];
+  package = pkgs.runCommand "zpkm-emacs" { nativeBuildInputs = [ emacsWithPackages ]; } ''
     lisp=$out/share/emacs/site-lisp
-    mkdir -p $lisp
-    cp ${./zydra-context.el} $lisp/zydra-context.el
-    cd $lisp
-    emacs -Q --batch -L . --eval '(setq byte-compile-error-on-warn t)' \
-      -f batch-byte-compile zydra-context.el
+    mkdir -p $lisp $out/bin
+    ${pkgs.lib.concatMapStrings (file: "cp ${file} $lisp/${baseNameOf file}\n") lisp}
+    substituteInPlace $lisp/zydra-views.el --replace-fail '"@dot@"' '"${dot}"'
+    (cd $lisp && emacs -Q --batch -L . --eval '(setq byte-compile-error-on-warn t)' \
+      -f batch-byte-compile *.el)
+    substitute ${./zydra-emacs-daemon.sh} $out/bin/zydra-emacs-daemon \
+      --replace-fail @shell@ ${pkgs.runtimeShell} \
+      --replace-fail @emacs@ ${emacsWithPackages} \
+      --replace-fail @lisp@ $lisp
+    chmod +x $out/bin/zydra-emacs-daemon
   '';
-  # The daemon test needs ptys; the build sandbox has /dev/pts.
-  check = pkgs.runCommand "zpkm-emacs-check" { nativeBuildInputs = [ emacs ]; } ''
-    mkdir tests && cd tests
-    cp ${package}/share/emacs/site-lisp/* .
-    cp ${./zydra-context-tests.el} zydra-context-tests.el
-    HOME=$TMPDIR emacs -Q --batch -L . -l zydra-context-tests \
-      -f ert-run-tests-batch-and-exit
-    touch $out
-  '';
+  python = pkgs.python3.withPackages (ps: [ ps.pyte ]);
+  # The daemon tests and the smoke need ptys; the build sandbox has /dev/pts.
+  check =
+    pkgs.runCommand "zpkm-emacs-check"
+      {
+        nativeBuildInputs = [
+          emacsWithPackages
+          python
+        ];
+      }
+      ''
+        mkdir tests && cd tests
+        cp ${package}/share/emacs/site-lisp/* .
+        cp ${./zydra-context-tests.el} zydra-context-tests.el
+        cp ${./zydra-notes-tests.el} zydra-notes-tests.el
+        export ZYDRA_EMACS_DAEMON=${package}/bin/zydra-emacs-daemon
+        HOME=$TMPDIR emacs -Q --batch -L . -l zydra-context-tests -l zydra-notes-tests \
+          -f ert-run-tests-batch-and-exit
+        python3 ${./zydra-smoke.py} ${package}/bin/zydra-emacs-daemon ${emacsWithPackages}/bin/emacsclient
+        touch $out
+      '';
 in
 {
   inherit package check;
+  emacs = emacsWithPackages;
 }

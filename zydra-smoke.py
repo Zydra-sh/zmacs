@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""PTY smoke for Zydra's Emacs daemon and its views.
+
+usage: zydra-smoke.py BIN/zydra-emacs-daemon BIN/emacsclient
+
+Starts the daemon the way the desktop does, in a new HOME with a few notes,
+opens each view with `emacsclient -s zydra -t -e '(zydra-view "...")'` on a
+pty, reads the screen back through pyte and checks the text and the window
+title.  Then it types into the older of two view frames, on terminals that
+answer queries like Kitty, that answer only DA1, and that never answer, and
+checks which frame got the keys (Emacs bug#81894).
+"""
+
+import datetime
+import fcntl
+import json
+import os
+import pty
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import threading
+import time
+
+import pyte
+
+DAEMON, CLIENT = sys.argv[1], sys.argv[2]
+HOME = tempfile.mkdtemp(prefix="zydra-smoke")
+RUN = os.path.join(HOME, "run")
+os.mkdir(RUN, 0o700)
+NOTES = os.path.join(HOME, "notes")
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XDG_")}
+ENV.update(HOME=HOME, XDG_RUNTIME_DIR=RUN, LANG="C.UTF-8")
+ENV.pop("COLORTERM", None)
+COLUMNS, LINES = 100, 30
+
+# What each kind of terminal answers.  Kitty answers DA1, DA2, XTVERSION and
+# the colour queries; a plain VT100-style terminal answers DA1 only.
+ANSWERS = {
+    "kitty": [
+        (re.compile(rb"\x1b\[0?c"), b"\x1b[?62;22;52c"),
+        (re.compile(rb"\x1b\[>0?c"), b"\x1b[>1;4000;39c"),
+        (re.compile(rb"\x1b\[>0?q"), b"\x1bP>|kitty(0.39.1)\x1b\\"),
+        (re.compile(rb"\x1b\]11;\?(?:\x1b\\|\x07)"), b"\x1b]11;rgb:1a1a/1313/1010\x1b\\"),
+        (re.compile(rb"\x1b\]10;\?(?:\x1b\\|\x07)"), b"\x1b]10;rgb:ecec/dbdb/c4c4\x1b\\"),
+    ],
+    "da1": [(re.compile(rb"\x1b\[0?c"), b"\x1b[?62;22c")],
+    "silent": [],
+}
+
+
+def fail(message, term=None):
+    print("FAIL:", message)
+    if term:
+        print(term.dump())
+    sys.exit(1)
+
+
+class Term:
+    """emacsclient -t on a pty, its screen drawn by pyte."""
+
+    def __init__(self, *args, term="xterm-256color", answers="kitty"):
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", LINES, COLUMNS, 0, 0))
+        self.master = master
+        self.answers = ANSWERS[answers]
+        self.screen = pyte.Screen(COLUMNS, LINES)
+        # pyte answers nothing itself (the answers above do), and its DA
+        # handler trips over CSI > c.
+        self.screen.report_device_attributes = lambda *args, **kwargs: None
+        self.stream = pyte.ByteStream(self.screen)
+        self.lock = threading.Lock()
+        env = dict(ENV, TERM=term)
+        self.proc = subprocess.Popen(
+            [CLIENT, "-s", "zydra", "-t", *args], stdin=slave, stdout=slave, stderr=slave,
+            env=env, start_new_session=True,
+            preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
+        os.close(slave)
+        TERMS.append(self)
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        while True:
+            try:
+                data = os.read(self.master, 65536)
+            except OSError:
+                return
+            if not data:
+                return
+            for pattern, answer in self.answers:
+                for _ in pattern.finditer(data):
+                    os.write(self.master, answer)
+            with self.lock:
+                self.stream.feed(data)
+
+    def text(self):
+        with self.lock:
+            return "\n".join(line.rstrip() for line in self.screen.display)
+
+    def title(self):
+        with self.lock:
+            return self.screen.title
+
+    def dump(self):
+        return "title: %r\n%s" % (self.title(), self.text())
+
+    def wait_for(self, *texts, timeout=30):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            screen = self.text()
+            if all(text in screen for text in texts):
+                return
+            time.sleep(0.2)
+        fail("expected %r on screen" % (texts,), self)
+
+    def send(self, data):
+        os.write(self.master, data)
+
+    def wait_closed(self, timeout=10):
+        try:
+            self.proc.wait(timeout)
+        except subprocess.TimeoutExpired:
+            fail("emacsclient still running after Ctrl+W", self)
+
+    def kill(self):
+        if self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait()
+        if self in TERMS:
+            TERMS.remove(self)
+            os.close(self.master)
+
+
+TERMS = []
+
+
+def ask(form):
+    """Evaluate FORM in the daemon; what emacsclient printed."""
+    out = subprocess.run([CLIENT, "-s", "zydra", "--eval", form], env=ENV,
+                         capture_output=True, text=True, timeout=30)
+    if out.returncode != 0:
+        fail("emacsclient --eval %s: %s%s" % (form, out.stdout, out.stderr))
+    return out.stdout.strip()
+
+
+def write(name, text):
+    with open(os.path.join(NOTES, name), "w") as f:
+        f.write(text)
+
+
+os.mkdir(NOTES)
+write("20261201T090000--rome-trip__travel.org",
+      "#+title:      Rome trip\n#+filetags:   :travel:\n\nTrains.  Then [[denote:20261210T090000][groceries]].\n")
+write("20261210T090000--groceries.org", "#+title:      Groceries\n\nBuy bread.\n")
+write("inbox.org", "#+title: Inbox\n\n* Reply to Maria\n")
+
+log = open(os.path.join(HOME, "daemon.log"), "w")
+daemon = subprocess.Popen([DAEMON], env=ENV, stdout=log, stderr=subprocess.STDOUT)
+socket = os.path.join(RUN, "emacs", "zydra")
+deadline = time.time() + 60
+while not os.path.exists(socket):
+    if daemon.poll() is not None or time.time() > deadline:
+        log.flush()
+        fail("daemon didn't start: " + open(log.name).read())
+    time.sleep(0.1)
+print("daemon up")
+
+try:
+    # A calendar entry for today, through the single-writer function, the
+    # answer decoded twice the way agentd decodes it.
+    today = datetime.date.today().isoformat()
+    entry = json.dumps({"file": "calendar.org", "heading": "Call the dentist",
+                        "scheduled": today + " 10:00"})
+    printed = ask("(zydra-org-add-entry %s)" % json.dumps(entry))
+    answer = json.loads(json.loads(printed))
+    if answer != {"file": os.path.join(NOTES, "calendar.org")}:
+        fail("zydra-org-add-entry answered %r" % printed)
+    if ask("(zydra-notes-ping)") != "t":
+        fail("zydra-notes-ping")
+
+    for view, texts, title in [
+        ("notes", ["Notes", "Ctrl+N", "Rome trip", "Groceries", "Linked from", "Rome trip"], "Notes"),
+        ("calendar", ["Calendar", "Week-agenda", "10:00", "Call the dentist"], "Calendar"),
+        ("inbox", ["Inbox", "Reply to Maria"], "Inbox"),
+    ]:
+        term = Term("-e", '(zydra-view "%s")' % view)
+        term.wait_for(*texts)
+        if term.title() != title:
+            fail("title %r, expected %r" % (term.title(), title), term)
+        print("== %s view\n%s" % (view, term.dump()))
+        term.send(b"\x17")  # Ctrl+W closes the window.
+        term.wait_closed()
+        term.kill()
+
+    brain = os.path.join(HOME, "brain.svg")
+    if json.loads(ask('(zydra-brain-export "%s")' % brain)) != brain:
+        fail("zydra-brain-export didn't answer its path")
+    svg = open(brain).read()
+    if "<svg" not in svg or "Rome trip" not in svg or 'class="edge"' not in svg:
+        fail("brain.svg lacks the notes or their link")
+    print("brain.svg: %d bytes" % len(svg))
+
+    # Keys typed into the older of two frames: which frame runs them?
+    results = {}
+    for answers, term_type, marker in [("kitty", "xterm-256color", "QZXK"),
+                                       ("da1", "tmux-256color", "QZXD"),
+                                       ("silent", "xterm-256color", "QZXN")]:
+        older = Term("-e", '(zydra-view "inbox")', term=term_type, answers=answers)
+        older.wait_for("Inbox", "Reply to Maria")
+        newer = Term("-e", '(zydra-view "notes")', term=term_type, answers=answers)
+        newer.wait_for("Notes", "Groceries")
+        time.sleep(3)  # past Emacs's 2 s wait for answers to its own queries
+        older.send(marker.encode())
+        time.sleep(2)
+        landed = ask('(with-current-buffer (get-file-buffer "%s") (and (string-search "%s" (buffer-string)) t))'
+                     % (os.path.join(NOTES, "inbox.org"), marker))
+        results[answers] = landed == "t"
+        print("%s terminal (TERM=%s): keys typed into the older frame ran %s"
+              % (answers, term_type, "there" if results[answers] else "in the newer frame"))
+        ask("(dolist (frame (frame-list)) (when (frame-parameter frame 'client) (delete-frame frame t)))")
+        for term in (older, newer):
+            term.wait_closed()
+            term.kill()
+    if not (results["kitty"] and results["da1"]):
+        fail("keys typed into an older frame ran in the newer one: %r" % results)
+finally:
+    for term in list(TERMS):
+        term.kill()
+    subprocess.run([CLIENT, "-s", "zydra", "--eval", "(kill-emacs)"], env=ENV,
+                   capture_output=True, timeout=30)
+    try:
+        daemon.wait(10)
+    except subprocess.TimeoutExpired:
+        daemon.kill()
+
+print("smoke passed")
