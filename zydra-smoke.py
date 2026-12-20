@@ -6,9 +6,11 @@ usage: zydra-smoke.py BIN/zydra-emacs-daemon BIN/emacsclient
 Starts the daemon the way the desktop does, in a new HOME with a few notes,
 opens each view with `emacsclient -s zydra -t -e '(zydra-view "...")'` on a
 pty, reads the screen back through pyte and checks the text and the window
-title.  Then it types into the older of two view frames, on terminals that
-answer queries like Kitty, that answer only DA1, and that never answer, and
-checks which frame got the keys (Emacs bug#81894).
+title.  In Calendar it presses j and fills in a daily job, reads jobs.org
+back through bin/zydra-jobs-export and moves the job with
+zydra-org-reschedule.  Then it types into the older of two view frames, on
+terminals that answer queries like Kitty, that answer only DA1, and that never
+answer, and checks which frame got the keys (Emacs bug#81894).
 """
 
 import datetime
@@ -28,6 +30,7 @@ import time
 import pyte
 
 DAEMON, CLIENT = sys.argv[1], sys.argv[2]
+EXPORT = os.path.join(os.path.dirname(DAEMON), "zydra-jobs-export")
 HOME = tempfile.mkdtemp(prefix="zydra-smoke")
 RUN = os.path.join(HOME, "run")
 os.mkdir(RUN, 0o700)
@@ -190,6 +193,51 @@ def stop_daemon(daemon):
         daemon.wait()
 
 
+def new_job(term):
+    """Calendar's j: a daily job written to jobs.org, which the export reads
+    and zydra-org-reschedule moves."""
+    today = datetime.date.today()
+    term.send(b"j")
+    term.wait_for("Job's title:")
+    term.send(b"Smoke job\r")
+    term.wait_for("When (")
+    term.send(today.isoformat().encode() + b" 07:30\r")
+    term.wait_for("Repeat (")
+    term.send(b"daily\r")
+    term.wait_for("Instruction:")
+    term.send(b"Summarize the inbox.\r")
+    term.wait_for("Calendar", "Smoke job")
+    print("== after j\n%s" % term.dump())
+    path = os.path.join(NOTES, "jobs.org")
+    text = open(path).read()
+    match = re.fullmatch(
+        r"#\+title: Jobs\n\n\* TODO Smoke job :agent:\n"
+        r"SCHEDULED: <%s 07:30 \+1d>\n:PROPERTIES:\n:ID:       ([-0-9a-f]{36})\n:END:\n"
+        r"Summarize the inbox\.\n" % today.strftime("%Y-%m-%d %a"), text)
+    if not match:
+        fail("jobs.org after j: %r" % text, term)
+    job_id = match.group(1)
+
+    midnight = datetime.datetime.combine(today, datetime.time())
+    start = int(midnight.timestamp())
+    out = subprocess.run([EXPORT, NOTES, str(start), str(start + 3 * 86400)], env=ENV,
+                         capture_output=True, text=True, timeout=60)
+    if out.returncode != 0 or out.stderr:
+        fail("zydra-jobs-export: %d %s" % (out.returncode, out.stderr))
+    jobs = [job for job in json.loads(out.stdout)["jobs"] if job["id"] == job_id]
+    first = int(midnight.replace(hour=7, minute=30).timestamp())
+    if len(jobs) != 1 or jobs[0]["next"][:1] != [first] or jobs[0]["body"] != "Summarize the inbox.":
+        fail("zydra-jobs-export: %s" % out.stdout)
+    print("export: %s" % json.dumps(jobs[0]))
+
+    tomorrow = today + datetime.timedelta(days=1)
+    move = json.dumps({"file": "jobs.org", "id": job_id, "timestamp": tomorrow.isoformat() + " 09:00"})
+    if json.loads(json.loads(ask("(zydra-org-reschedule %s)" % json.dumps(move)))) != {"file": path}:
+        fail("zydra-org-reschedule")
+    if "SCHEDULED: <%s 09:00 +1d>\n" % tomorrow.strftime("%Y-%m-%d %a") not in open(path).read():
+        fail("jobs.org after zydra-org-reschedule: %r" % open(path).read())
+
+
 daemon = start_daemon()
 print("daemon up")
 try:
@@ -234,6 +282,8 @@ try:
             if term.title() != "Smoke test":
                 fail("a new note's title is %r" % term.title(), term)
             print("== after Enter, Esc and Ctrl+N\n%s" % term.dump())
+        if view == "calendar":
+            new_job(term)
         term.send(b"\x17")  # Ctrl+W closes the window.
         term.wait_closed()
         term.kill()
