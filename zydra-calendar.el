@@ -101,8 +101,8 @@ from the job's id to (STATUS . ENDED), ENDED a Denote identifier."
     runs))
 
 (defun zydra-calendar--item (entry day runs)
-  "An agenda ENTRY of DAY as a plist, with its job's repeat and last
-run (from RUNS) when it is a job."
+  "An agenda ENTRY of DAY as a plist, with its job's repeat, and its
+last run (from RUNS) when that was on DAY."
   (let* ((get (lambda (property) (get-text-property 0 property entry)))
          (marker (or (funcall get 'org-hd-marker) (funcall get 'org-marker)))
          (todo (funcall get 'todo-state))
@@ -116,15 +116,20 @@ run (from RUNS) when it is a job."
           :title (zydra-calendar--title (or (funcall get 'txt) entry) todo)
           :type (funcall get 'type) :todo todo :marker marker :job (and job t)
           :repeat (and job marker (zydra-calendar--repeat marker))
-          :run (and id (gethash id runs)))))
+          ;; The last run, on the day it ran.
+          :run (when-let* ((run (and id (gethash id runs)))
+                           (ended (cdr run)))
+                 (and (string-match-p (concat "\\`" zydra-notes-id-regexp "\\'") ended)
+                      (= (time-to-days (zydra-notes-id-time ended)) day)
+                      run)))))
 
 (defun zydra-calendar-items (first days)
   "The entries of DAYS days from FIRST (absolute), as plists sorted by
 time, untimed first."
   (let* ((org-agenda-files (list (zydra-notes--dir)))
          (files (org-agenda-files nil 'ifmode))
+         ;; A deadline on its day only.
          (org-deadline-warning-days 0)
-         (org-scheduled-past-days 0)
          (org-agenda-skip-scheduled-if-done t)
          (org-agenda-skip-deadline-if-done t)
          (org-agenda-skip-timestamp-if-done t)
@@ -136,7 +141,9 @@ time, untimed first."
              (date (calendar-gregorian-from-absolute day)))
         (dolist (file files)
           (dolist (entry (org-agenda-get-day-entries file date :deadline :scheduled :timestamp :sexp))
-            (push (zydra-calendar--item entry day runs) items)))))
+            ;; On its days, not as an overdue or upcoming reminder.
+            (unless (member (get-text-property 0 'type entry) '("past-scheduled" "upcoming-deadline"))
+              (push (zydra-calendar--item entry day runs) items))))))
     (sort (nreverse items)
           (lambda (a b)
             (let ((x (or (plist-get a :start) -1)) (y (or (plist-get b :start) -1)))

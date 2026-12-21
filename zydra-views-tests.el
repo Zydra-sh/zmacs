@@ -203,6 +203,11 @@ today's column only."
       ;; The job, an hour tall: its time and title, then its repeat
       ;; mark and its last run's mark.
       (should (string-match-p "│ 06:00 Mail digest +│[^\n]*\n +│ +\U000F0456✓│" text))
+      ;; A daily job is on every day of the week, its run's mark only on
+      ;; the day it ran.
+      (goto-char (point-min))
+      (should (= 7 (how-many "06:00 Mail digest")))
+      (should (= 1 (how-many "✓")))
       ;; The now line: 07:48 in the gutter, a rule in Monday's column only.
       (let ((now (seq-find (lambda (line) (string-prefix-p " 07:48" line)) lines)))
         (should (string-match-p "\\` 07:48 ●─+│ +│" now))
