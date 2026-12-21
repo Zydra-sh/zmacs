@@ -73,7 +73,7 @@ Only for frames on a terminal, and only when the title changed."
 
 ;;;; Notes
 
-(defcustom zydra-notes-pane-width 100
+(defcustom zydra-notes-pane-width 120
   "The narrowest Notes window that gets a reading pane beside the list."
   :type 'natnum
   :group 'zydra)

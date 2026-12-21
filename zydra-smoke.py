@@ -265,14 +265,14 @@ try:
     if ask("(zydra-notes-ping)") != "t":
         fail("zydra-notes-ping")
 
-    # At 100 columns Notes has its reading pane (the newest note, linked
-    # from Rome trip) and Calendar is an agenda.
-    for view, texts, title in [
-        ("notes", ["Notes", "Ctrl+N", "Rome trip", "Groceries", "Linked from: Rome trip"], "Notes"),
-        ("calendar", ["Calendar", "10:00", "Call the dentist"], "Calendar"),
-        ("inbox", ["Inbox", "Reply to Maria"], "Inbox"),
+    # At 130 columns Notes has its reading pane (the newest note, linked
+    # from Rome trip); at 100 Calendar is an agenda.
+    for view, texts, title, columns in [
+        ("notes", ["Notes", "Ctrl+N", "Rome trip", "Groceries", "#travel", "Linked from: Rome trip"], "Notes", 130),
+        ("calendar", ["Calendar", "10:00", "Call the dentist"], "Calendar", COLUMNS),
+        ("inbox", ["Inbox", "Reply to Maria"], "Inbox", COLUMNS),
     ]:
-        term = Term("-e", '(zydra-view "%s")' % view)
+        term = Term("-e", '(zydra-view "%s")' % view, columns=columns)
         term.wait_for(*texts)
         if term.title() != title:
             fail("title %r, expected %r" % (term.title(), title), term)
