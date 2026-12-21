@@ -288,7 +288,8 @@ try:
         if view == "notes":
             # Enter opens the newest note, Esc comes back, Ctrl+N makes one.
             term.send(b"\r")
-            term.wait_for("Buy bread", "Linked from: Rome trip")
+            # The note in the window (its header has Esc back), not the pane.
+            term.wait_for("Esc", "back", "Buy bread", "Linked from: Rome trip")
             if term.title() != "Groceries":
                 fail("an open note's title is %r" % term.title(), term)
             term.send(b"\x1b")
