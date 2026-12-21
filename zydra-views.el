@@ -95,7 +95,7 @@ Only for frames on a terminal, and only when the title changed."
 
 (define-derived-mode zydra-notes-mode special-mode "Notes"
   "The notes, newest first.  Enter opens the note on its line."
-  (zydra-look-view-buffer "Notes" '(:eval (zydra-notes--header)))
+  (zydra-look-view-buffer "Notes" nil)
   (setq-local hl-line-face 'zydra-select
               zydra-look-no-cursor t)
   (hl-line-mode 1)
@@ -108,7 +108,8 @@ Only for frames on a terminal, and only when the title changed."
   "The Notes list's header row."
   (zydra-look-header (zydra-look-icon 'notes) "Notes"
                      '(("Enter" "open") ("Ctrl+N" "new") ("Ctrl+O" "find") ("Ctrl+W" "close"))
-                     (format "%d %s" zydra-notes--count (if (= zydra-notes--count 1) "note" "notes"))))
+                     (format "%d %s" zydra-notes--count (if (= zydra-notes--count 1) "note" "notes"))
+                     (zydra-look-width)))
 
 (defun zydra-notes--tags-text (tags)
   "TAGS as #words, each in its colour."
@@ -166,7 +167,8 @@ Only for frames on a terminal, and only when the title changed."
          (notes (zydra-notes-all))
          (columns (zydra-notes--columns (zydra-notes--width)))
          (inhibit-read-only t))
-    (setq zydra-notes--count (length notes))
+    (setq zydra-notes--count (length notes)
+          header-line-format (zydra-notes--header))
     (erase-buffer)
     (insert (zydra-notes--names columns) "\n")
     (dolist (note notes)
@@ -320,6 +322,7 @@ without the front matter (an agent run's: without its drawer and blocks)."
           (when drawer
             (setq body (replace-regexp-in-string
                         "^:PROPERTIES:\n\\(?:.*\n\\)*?:END:\n\\|^#\\+\\(?:begin\\|end\\)_src.*\n" "" body)))
+          (setq body (replace-regexp-in-string "\\`\n+" "" body))
           (insert "\n" (zydra-notes-banner id (zydra-notes-title file) (nth 2 parts) drawer))
           (insert body)
           (font-lock-ensure)))
@@ -463,7 +466,7 @@ header row with its keys."
 (define-derived-mode zydra-inbox-mode special-mode "Inbox"
   "The Inbox: ~/notes/inbox.org, one card per entry.  Enter opens the
 entry, or the link under the cursor."
-  (zydra-look-view-buffer "Inbox" '(:eval (zydra-inbox--header)))
+  (zydra-look-view-buffer "Inbox" nil)
   (setq-local zydra-look-no-cursor t)
   (add-hook 'post-command-hook #'zydra-inbox--mark nil t))
 
@@ -473,7 +476,8 @@ entry, or the link under the cursor."
   "The Inbox's header row."
   (zydra-look-header (zydra-look-icon 'inbox) "Inbox"
                      '(("Enter" "open") ("Tab" "next") ("Ctrl+W" "close"))
-                     (format "%d %s" zydra-inbox--count (if (= zydra-inbox--count 1) "item" "items"))))
+                     (format "%d %s" zydra-inbox--count (if (= zydra-inbox--count 1) "item" "items"))
+                     (zydra-look-width)))
 
 (defun zydra-inbox-items (file)
   "FILE's top-level entries as plists: :pos :heading :todo :when :body."
@@ -551,7 +555,8 @@ carrying its target in `zydra-link'."
          (window (get-buffer-window (current-buffer) t))
          (width (min 96 (- (if window (window-max-chars-per-line window) 80) 3)))
          (inhibit-read-only t))
-    (setq zydra-inbox--count (length items))
+    (setq zydra-inbox--count (length items)
+          header-line-format (zydra-inbox--header))
     (erase-buffer)
     (insert "\n")
     (if items
@@ -641,6 +646,7 @@ carrying its target in `zydra-link'."
   ;; Esc in a note opened from here comes back here, and no further.
   (set-window-prev-buffers nil nil)
   (zydra-notes-layout)
+  (zydra-look-cursors)
   (zydra-views-update-title)
   nil)
 

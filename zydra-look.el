@@ -400,19 +400,16 @@ while the view is open), at most once in two seconds."
   "Non-nil in a view whose selection is its highlight, not the cursor.")
 
 (defun zydra-look-cursors (&optional frame)
-  "Hide FRAME's terminal cursor (DECTCEM) while its selected window shows
-a view with `zydra-look-no-cursor', and show it again after."
-  (let* ((frame (or frame (selected-frame)))
-         (hide (and (frame-live-p frame) (tty-type (frame-terminal frame))
-                    (buffer-local-value 'zydra-look-no-cursor (window-buffer (frame-selected-window frame))))))
-    (when (and (frame-live-p frame) (tty-type (frame-terminal frame))
-               (not (eq hide (frame-parameter frame 'zydra-cursor-hidden))))
-      (set-frame-parameter frame 'zydra-cursor-hidden hide)
-      (send-string-to-terminal (if hide "\e[?25l" "\e[?25h") (frame-terminal frame)))))
+  "Hide the cursor in FRAME's windows that show a view with
+`zydra-look-no-cursor' (their selection is a highlight), show it in
+the others."
+  (dolist (window (window-list frame 'never))
+    (internal-show-cursor window (not (buffer-local-value 'zydra-look-no-cursor (window-buffer window))))))
 
 (defun zydra-look-view-buffer (title header)
-  "Make this buffer a view's: TITLE, HEADER (a header-line format), no
-mode line, the bar's ground under the header."
+  "Make this buffer a view's: TITLE, HEADER (a header row, which the
+view draws again when it refreshes), no mode line, the bar's ground
+under the header."
   (setq-local zydra-title title
               mode-line-format nil
               header-line-format header
@@ -438,6 +435,10 @@ mode line, the bar's ground under the header."
           ((equal (format-time-string "%Y" time) (format-time-string "%Y" now))
            (format-time-string "%-d %b" time))
           (t (format-time-string "%-d %b %Y" time)))))
+
+(defun zydra-look-width ()
+  "The columns this buffer's window has, else the selected window's."
+  (window-total-width (or (get-buffer-window (current-buffer) t) (selected-window))))
 
 (defun zydra-look-fit (text width &optional right)
   "TEXT cut or padded to WIDTH columns (an ellipsis where it's cut),
@@ -479,13 +480,14 @@ on the right of the space when RIGHT."
           (propertize key 'face 'zydra-key)
           (propertize "\ue0b4" 'face 'zydra-key-edge)))
 
-(defun zydra-look-header (icon name keys &optional right)
+(defun zydra-look-header (icon name keys &optional right width)
   "A header row: ICON and NAME in the bar's segment, then KEYS, each
 \(KEY WHAT), as keycaps with their words, then RIGHT at the right edge.
 Every character has its face, the rest of the row is the bar.  When
-the window is too narrow, RIGHT goes first, then the keys before the
-last, from the right, as the desktop's bar drops its hints."
-  (let* ((width (window-total-width))
+WIDTH (default the selected window's) is too narrow, RIGHT goes first,
+then the keys before the last, from the right, as the desktop's bar
+drops its hints."
+  (let* ((width (or width (window-total-width)))
          (segment (concat (propertize (concat " " icon " " name " ") 'face 'zydra-segment)
                           (propertize "\ue0b0" 'face 'zydra-segment-tip)))
          (hint (lambda (key)

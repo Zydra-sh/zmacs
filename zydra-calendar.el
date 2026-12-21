@@ -165,7 +165,8 @@ time, untimed first."
 
 (defun zydra-calendar--chip-lines (item width rows)
   "ITEM as a chip WIDTH columns wide and ROWS rows tall, as a list of
-lines: its time and title (wrapped onto the rows it has), its marks."
+lines: its time and title (wrapped onto the rows it has), its marks
+at the end of the last."
   (let* ((marks (concat (if (plist-get item :repeat) "\U000F0456" "")
                         (or (zydra-calendar--status (plist-get item :run)) "")))
          (start (plist-get item :start))
@@ -174,10 +175,10 @@ lines: its time and title (wrapped onto the rows it has), its marks."
                                       (if start (concat (zydra-calendar--clock start) " ") "")
                                       (plist-get item :title))
                               " " t))
-         (first-room (- width 1 (if (string-empty-p marks) 0 (1+ (string-width marks)))))
+         (last-room (- width 1 (if (string-empty-p marks) 0 (1+ (string-width marks)))))
          (lines nil))
     (dotimes (row rows)
-      (let ((room (if (= row 0) first-room (1- width)))
+      (let ((room (if (= row (1- rows)) last-room (1- width)))
             (line ""))
         (while (and words (or (string-empty-p line)
                               (<= (+ (string-width line) 1 (string-width (car words))) room)))
@@ -187,7 +188,7 @@ lines: its time and title (wrapped onto the rows it has), its marks."
           (setq line (concat line " " (string-join words " "))
                 words nil))
         (push (concat (propertize (concat " " (zydra-look-fit line (max 1 room))) 'face face)
-                      (if (and (= row 0) (not (string-empty-p marks)))
+                      (if (and (= row (1- rows)) (not (string-empty-p marks)))
                           (concat (propertize " " 'face face) (propertize marks 'face (list :inherit face)))
                         ""))
               lines)))
@@ -235,9 +236,9 @@ STEP minutes from START-HOUR: a vector per day of rows, each nil or
 
 (defun zydra-calendar--hours (items rows)
   "The first and last hour the grid shows and its rows per hour (1 or
-2): 8 to 20 at least, more for ITEMS outside, half hours when ROWS has
+2): 8 to 18 at least, more for ITEMS outside, half hours when ROWS has
 room for them, then later and earlier hours while it has more."
-  (let ((low 8) (high 20))
+  (let ((low 8) (high 18))
     (dolist (item items)
       (when-let* ((start (plist-get item :start)))
         (setq low (min low (/ start 60))
@@ -313,7 +314,7 @@ when the hours fit, HEIGHT rows."
             lines)
       ;; Entries without a time.
       (dotimes (row untimed-rows)
-        (push (concat (gutter (if (= row 0) "all day " ""))
+        (push (concat (gutter (if (= row 0) "all day" ""))
                       (mapconcat (lambda (column)
                                    (let* ((day (+ first column))
                                           (item (nth row (aref untimed column))))
@@ -417,7 +418,8 @@ when the hours fit, HEIGHT rows."
                        (if (= days 1)
                            (format-time-string "%a %-d %b %Y" (zydra-calendar--time first))
                          (concat (format-time-string "%-d %b" (zydra-calendar--time first)) " to "
-                                 (format-time-string "%-d %b %Y" (zydra-calendar--time (+ first days -1))))))))
+                                 (format-time-string "%-d %b %Y" (zydra-calendar--time (+ first days -1)))))
+                       (zydra-look-width))))
 
 (defun zydra-calendar--width ()
   "The columns the Calendar is drawn for."
@@ -442,7 +444,8 @@ when the hours fit, HEIGHT rows."
          (items (zydra-calendar-items first days))
          (grid (and (= days 7) (>= (/ (- width zydra-calendar-gutter) days) zydra-calendar-narrowest)))
          (inhibit-read-only t))
-    (setq zydra-calendar--range (cons first days))
+    (setq zydra-calendar--range (cons first days)
+          header-line-format (zydra-calendar--header))
     (erase-buffer)
     (insert (if grid (zydra-calendar--week items first days width (zydra-calendar--height))
               (zydra-calendar--agenda items first days width))
@@ -537,7 +540,7 @@ day at point."
 
 (define-derived-mode zydra-calendar-mode special-mode "Calendar"
   "The Calendar: this week of the notes folder's org files."
-  (zydra-look-view-buffer "Calendar" '(:eval (zydra-calendar--header))))
+  (zydra-look-view-buffer "Calendar" nil))
 
 (defun zydra-calendar-view ()
   "Show this week of the notes folder's org files."
