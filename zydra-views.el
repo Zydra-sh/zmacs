@@ -10,6 +10,11 @@
 ;; buffer with a one-line header (its name and a few keys) and sets the
 ;; terminal's title to its name, which Zydra shows as the window's title.
 ;;
+;; Enter on a note in Notes asks the desktop for a window of the note's
+;; own, "note:ID" (the socket in $ZYDRA_DESKTOP_SOCKET, which lets the
+;; daemon open that and nothing else).  Without the desktop, or when it
+;; says no, the note opens in the Notes window as before.
+;;
 ;; Brain is a picture, not a buffer: (zydra-brain-export "/abs/path.svg")
 ;; draws the notes and their denote: links with Graphviz and returns the
 ;; path, for Zydra's image window.
@@ -18,6 +23,9 @@
 ;; the shipped config (zydra-init) is skipped, and the views still work.
 
 ;;; Code:
+
+(defvar zydra-views-desktop-socket (getenv "ZYDRA_DESKTOP_SOCKET")
+  "The desktop's socket for the daemon (Zydra's OS API), or nil.")
 
 (require 'seq)
 (require 'subr-x)
@@ -131,12 +139,56 @@ Only for frames on a terminal, and only when the title changed."
       (zydra-notes-refresh))
     (switch-to-buffer buffer)))
 
+(defun zydra-views--desktop-call (method params)
+  "Send METHOD with PARAMS (an alist) to the desktop and return its result.
+Nil when there's no desktop, it refused, or it didn't answer in 3 seconds."
+  (when (and zydra-views-desktop-socket (file-exists-p zydra-views-desktop-socket))
+    (let* ((reply "")
+           (process (condition-case nil
+                        (make-network-process
+                         :name "zydra-desktop" :family 'local :service zydra-views-desktop-socket
+                         :coding 'utf-8-unix :noquery t
+                         :filter (lambda (_process text) (setq reply (concat reply text))))
+                      (file-error nil))))
+      (when process
+        (unwind-protect
+            (progn
+              (process-send-string
+               process (concat (json-serialize `((id . 1) (method . ,method) (params . ,params))) "\n"))
+              (let ((deadline (+ (float-time) 3)))
+                (while (and (not (string-search "\n" reply)) (process-live-p process)
+                            (< (float-time) deadline))
+                  (accept-process-output process 0.05)))
+              (alist-get 'result (ignore-errors
+                                   (json-parse-string (car (split-string reply "\n"))
+                                                      :object-type 'alist))))
+          (delete-process process))))))
+
+(defun zydra-views-open-note-window (id)
+  "Ask the desktop for a window showing the note ID; non-nil if it opened one."
+  (zydra-views--desktop-call "open_terminal" `((command . ["zydra-emacs-view" "note" ,id]))))
+
 (defun zydra-notes-open-at-point ()
-  "Open the note on this line."
+  "Open the note on this line, in a window of its own when the desktop can."
   (interactive)
   (let ((id (tabulated-list-get-id)))
     (when id
-      (find-file (or (zydra-notes-file id) (user-error "That note is gone"))))))
+      (let ((file (or (zydra-notes-file id) (user-error "That note is gone"))))
+        (unless (zydra-views-open-note-window id)
+          (find-file file))))))
+
+(defun zydra-note-view (id)
+  "Show the note with identifier ID in the selected window (a note's own window)."
+  (let ((file (zydra-notes-file id)))
+    (if file
+        (find-file file)
+      (switch-to-buffer (get-buffer-create "*Note gone*"))
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert "\n That note is gone.  Ctrl+W closes this window.\n"))
+      (setq buffer-read-only t
+            zydra-title "Note gone"
+            header-line-format (zydra-views-header "Note gone" '("Ctrl+W" "close"))))))
 
 (defun zydra-notes-note-buffer-p (&optional buffer)
   "Non-nil if BUFFER (default the current one) visits a note."
@@ -236,12 +288,14 @@ day at point."
 
 ;;;###autoload
 (defun zydra-view (name)
-  "Show the view NAME (\"notes\", \"calendar\" or \"inbox\") in this frame."
+  "Show the view NAME in this frame: \"notes\", \"calendar\", \"inbox\", or
+\"note:ID\" for the note with Denote identifier ID."
   (pcase name
     ("notes" (zydra-notes-view))
     ("calendar" (zydra-calendar-view))
     ("inbox" (zydra-inbox-view))
-    (_ (error "zydra-view: no view %S (notes, calendar, inbox)" name)))
+    ((rx bos "note:" (let id (= 8 digit) "T" (= 6 digit)) eos) (zydra-note-view id))
+    (_ (error "zydra-view: no view %S (notes, calendar, inbox, note:ID)" name)))
   (delete-other-windows)
   ;; Esc in a note opened from here comes back here, and no further.
   (set-window-prev-buffers nil nil)
@@ -286,7 +340,8 @@ a viewer never reads half a picture."
   (unless (and (stringp path) (file-name-absolute-p path) (string-suffix-p ".svg" path))
     (error "zydra-brain-export: need an absolute .svg path, not %S" path))
   (let* ((path (expand-file-name path))
-         (temp (make-temp-file (expand-file-name ".brain" (file-name-directory path)) nil ".svg"))
+         (temp (progn (make-directory (file-name-directory path) t)
+                      (make-temp-file (expand-file-name ".brain" (file-name-directory path)) nil ".svg")))
          (source (zydra-brain-dot-source)))
     (unwind-protect
         (with-temp-buffer
