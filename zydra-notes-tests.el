@@ -226,38 +226,16 @@ and that what emacsclient prints for it reads back as a JSON string."
       (should (equal (denote-get-backlinks beta) (list alpha))))))
 
 (ert-deftest zydra-notes-views ()
+  "Each view opens in its buffer with its title; an unknown one errors.
+How they look is in zydra-views-tests.el."
   (zydra-notes-tests--in-folder
     (zydra-notes-tests--seed)
-    (zydra-notes-add-entry "calendar.org" "Call the dentist" (format-time-string "%Y-%m-%d 09:30"))
-    (zydra-view "notes")
-    (should (equal (buffer-name) "*Notes*"))
-    (should (string-match-p "Notes" header-line-format))
-    ;; Newest first, with each note's tags and backlinks.
-    (should (equal (mapcar (lambda (line) (string-trim (replace-regexp-in-string " +" " " line)))
-                           (split-string (buffer-string) "\n" t))
-                   '("Date Title Tags Linked from"
-                     "2026-12-21 Gamma \"quoted\""
-                     "2026-12-21 Beta Alpha"
-                     "2026-12-21 Alpha a Gamma \"quoted\"")))
-    ;; Enter opens the note, whose header names its backlinks.
-    (goto-char (point-min))
-    (search-forward "Beta")
-    (let ((find-file-hook (cons #'zydra-notes--note-setup find-file-hook)))
-      (zydra-notes-open-at-point))
-    (should (string-match-p "--beta\\.org\\'" buffer-file-name))
-    (should (equal zydra-title "Beta"))
-    (should (string-match-p "Linked from: Alpha" header-line-format))
-    (zydra-view "calendar")
-    (should (equal (buffer-name) "*Calendar*"))
-    (should (string-match-p "Calendar" header-line-format))
-    (should (string-match-p "9:30.* Call the dentist" (buffer-string)))
-    ;; A redo (the folder changed) keeps the buffer and its header.
-    (org-agenda-redo)
-    (should (equal (buffer-name) "*Calendar*"))
-    (should (string-match-p "Calendar" header-line-format))
-    (zydra-view "inbox")
-    (should (equal buffer-file-name (expand-file-name "inbox.org" dir)))
-    (should (equal zydra-title "Inbox"))
+    (pcase-dolist (`(,view ,buffer ,title) '(("notes" "*Notes*" "Notes") ("calendar" "*Calendar*" "Calendar")
+                                              ("inbox" "*Inbox*" "Inbox")))
+      (zydra-view view)
+      (should (equal (buffer-name) buffer))
+      (should (equal zydra-title title))
+      (should (string-search title header-line-format)))
     (should-error (zydra-view "feed"))))
 
 (ert-deftest zydra-notes-brain-export ()

@@ -5,8 +5,9 @@ usage: zydra-smoke.py BIN/zydra-emacs-daemon BIN/emacsclient
 
 Starts the daemon the way the desktop does, in a new HOME with a few notes,
 opens each view with `emacsclient -s zydra -t -e '(zydra-view "...")'` on a
-pty, reads the screen back through pyte and checks the text and the window
-title.  In Calendar it presses j and fills in a daily job, reads jobs.org
+pty, reads the screen back through pyte and checks the text, the window
+title and that the header row is drawn in the colours the terminal
+reported.  In Calendar it presses j and fills in a daily job, reads jobs.org
 back through bin/zydra-jobs-export and moves the job with
 zydra-org-reschedule.  Then it types into the older of two view frames, on
 terminals that answer queries like Kitty, that answer only DA1, and that never
@@ -46,7 +47,10 @@ ENV["ZYDRA_EMACS_SERVER"] = SERVER
 COLUMNS, LINES = 100, 30
 
 # What each kind of terminal answers.  Kitty answers DA1, DA2, XTVERSION and
-# the colour queries; a plain VT100-style terminal answers DA1 only.
+# the colour queries (foreground, background, the 16 ANSI colours); a plain
+# VT100-style terminal answers DA1 only.
+PALETTE = ["1a1310", "cc0403", "19cb00", "cecb00", "0d73cc", "cb1ed1", "0dcdcd", "ecdbc4",
+           "767676", "f2201f", "23fd00", "fffd00", "1a8fff", "fd28ff", "14ffff", "ffffff"]
 ANSWERS = {
     "kitty": [
         (re.compile(rb"\x1b\[0?c"), b"\x1b[?62;22;52c"),
@@ -54,6 +58,9 @@ ANSWERS = {
         (re.compile(rb"\x1b\[>0?q"), b"\x1bP>|kitty(0.39.1)\x1b\\"),
         (re.compile(rb"\x1b\]11;\?(?:\x1b\\|\x07)"), b"\x1b]11;rgb:1a1a/1313/1010\x1b\\"),
         (re.compile(rb"\x1b\]10;\?(?:\x1b\\|\x07)"), b"\x1b]10;rgb:ecec/dbdb/c4c4\x1b\\"),
+        (re.compile(rb"\x1b\]4;(\d+);\?(?:\x1b\\|\x07)"),
+         lambda m: b"\x1b]4;%s;rgb:%s\x1b\\" % (m.group(1), "/".join(
+             PALETTE[int(m.group(1))][i:i + 2] for i in (0, 2, 4)).encode())),
     ],
     "da1": [(re.compile(rb"\x1b\[0?c"), b"\x1b[?62;22c")],
     "silent": [],
@@ -70,12 +77,12 @@ def fail(message, term=None):
 class Term:
     """emacsclient -t on a pty, its screen drawn by pyte."""
 
-    def __init__(self, *args, term="xterm-256color", answers="kitty", cmd=None):
+    def __init__(self, *args, term="xterm-256color", answers="kitty", cmd=None, columns=COLUMNS):
         master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", LINES, COLUMNS, 0, 0))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", LINES, columns, 0, 0))
         self.master = master
         self.answers = ANSWERS[answers]
-        self.screen = pyte.Screen(COLUMNS, LINES)
+        self.screen = pyte.Screen(columns, LINES)
         # pyte answers nothing itself (the answers above do), and its DA
         # handler trips over CSI > c.
         self.screen.report_device_attributes = lambda *args, **kwargs: None
@@ -99,8 +106,8 @@ class Term:
             if not data:
                 return
             for pattern, answer in self.answers:
-                for _ in pattern.finditer(data):
-                    os.write(self.master, answer)
+                for match in pattern.finditer(data):
+                    os.write(self.master, answer(match) if callable(answer) else answer)
             with self.lock:
                 self.stream.feed(data)
 
@@ -111,6 +118,11 @@ class Term:
     def title(self):
         with self.lock:
             return self.screen.title
+
+    def background(self, row, column):
+        """The background colour of a cell: "default", a name, or 6 hex digits."""
+        with self.lock:
+            return self.screen.buffer[row][column].bg
 
     def dump(self):
         return "title: %r\n%s" % (self.title(), self.text())
@@ -253,9 +265,11 @@ try:
     if ask("(zydra-notes-ping)") != "t":
         fail("zydra-notes-ping")
 
+    # At 100 columns Notes has its reading pane (the newest note, linked
+    # from Rome trip) and Calendar is an agenda.
     for view, texts, title in [
-        ("notes", ["Notes", "Ctrl+N", "Rome trip", "Groceries", "Linked from"], "Notes"),
-        ("calendar", ["Calendar", "Week-agenda", "10:00", "Call the dentist"], "Calendar"),
+        ("notes", ["Notes", "Ctrl+N", "Rome trip", "Groceries", "Linked from: Rome trip"], "Notes"),
+        ("calendar", ["Calendar", "10:00", "Call the dentist"], "Calendar"),
         ("inbox", ["Inbox", "Reply to Maria"], "Inbox"),
     ]:
         term = Term("-e", '(zydra-view "%s")' % view)
@@ -263,6 +277,14 @@ try:
         if term.title() != title:
             fail("title %r, expected %r" % (term.title(), title), term)
         print("== %s view\n%s" % (view, term.dump()))
+        # The header row's segment is drawn in the colours the terminal
+        # reported: the accent's tint over the bar, in truecolor.
+        segment = term.background(0, 1)
+        if not re.fullmatch(r"[0-9a-f]{6}", segment):
+            fail("the header's segment has background %r, not the theme's" % segment, term)
+        colours = ask("zydra-look-colors")
+        if '"#1a1310"' not in colours or '"#0d73cc"' not in colours:
+            fail("zydra-look-colors after the answers: %s" % colours, term)
         if view == "notes":
             # Enter opens the newest note, Esc comes back, Ctrl+N makes one.
             term.send(b"\r")
@@ -278,12 +300,30 @@ try:
             term.send(b"Smoke test\r")
             term.wait_for("Tags, spaces between")
             term.send(b"smoke\r")
-            term.wait_for("#+title:      Smoke test", "#+filetags:   :smoke:")
+            # The front matter shows as the note's banner; the file has it.
+            term.wait_for("Smoke test", "#smoke")
+            if "#+title" in term.text():
+                fail("the front matter shows", term)
             if term.title() != "Smoke test":
                 fail("a new note's title is %r" % term.title(), term)
+            made = [name for name in os.listdir(NOTES) if name.endswith("--smoke-test__smoke.org")]
+            if len(made) != 1 or not open(os.path.join(NOTES, made[0])).read().startswith("#+title:      Smoke test\n"):
+                fail("the new note's file: %r" % made, term)
             print("== after Enter, Esc and Ctrl+N\n%s" % term.dump())
         if view == "calendar":
             new_job(term)
+            # Wide, the Calendar is the week in day columns, today's lit.
+            wide = Term("-e", '(zydra-view "calendar")', columns=150)
+            today_name = datetime.date.today().strftime("%a %-d")
+            wide.wait_for(today_name, "10:00 Call the")
+            days = wide.text().splitlines()[1]
+            if days.split() != [part for day in range(7) for part in
+                                (datetime.date.today() - datetime.timedelta(days=datetime.date.today().weekday() - day)).strftime("%a %-d").split()]:
+                fail("the week's days: %r" % days, wide)
+            print("== calendar, 150 columns\n%s" % wide.dump())
+            wide.send(b"\x17")
+            wide.wait_closed()
+            wide.kill()
         term.send(b"\x17")  # Ctrl+W closes the window.
         term.wait_closed()
         term.kill()
@@ -307,15 +347,15 @@ for answers, term_type, marker in [("kitty", "xterm-256color", "QZXK"),
                                    ("silent", "xterm-256color", "QZXN")]:
     daemon = start_daemon()
     try:
-        older = Term("-e", '(zydra-view "inbox")', term=term_type, answers=answers)
-        older.wait_for("Inbox", "Reply to Maria")
+        older = Term("-e", '(zydra-view "note:20261210T090000")', term=term_type, answers=answers)
+        older.wait_for("Groceries", "Buy bread")
         newer = Term("-e", '(zydra-view "notes")', term=term_type, answers=answers)
         newer.wait_for("Notes", "Groceries")
         time.sleep(3)  # past Emacs's 2 s wait for answers to its own queries
         older.send(marker.encode())
         time.sleep(2)
         landed = ask('(with-current-buffer (get-file-buffer "%s") (and (string-search "%s" (buffer-string)) t))'
-                     % (os.path.join(NOTES, "inbox.org"), marker))
+                     % (os.path.join(NOTES, "20261210T090000--groceries.org"), marker))
         results[answers] = landed == "t"
         print("%s terminal (TERM=%s): keys typed into the older frame ran %s"
               % (answers, term_type, "there" if results[answers] else "in the newer frame"))

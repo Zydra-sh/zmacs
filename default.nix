@@ -73,10 +73,11 @@ let
         cp ${./zydra-context-tests.el} zydra-context-tests.el
         cp ${./zydra-notes-tests.el} zydra-notes-tests.el
         cp ${./zydra-jobs-tests.el} zydra-jobs-tests.el
+        cp ${./zydra-views-tests.el} zydra-views-tests.el
         export ZYDRA_EMACS_DAEMON=${package}/bin/zydra-emacs-daemon
         export ZYDRA_JOBS_EXPORT=${package}/bin/zydra-jobs-export
         HOME=$TMPDIR emacs -Q --batch -L . -l zydra-context-tests -l zydra-notes-tests \
-          -l zydra-jobs-tests -f ert-run-tests-batch-and-exit
+          -l zydra-jobs-tests -l zydra-views-tests -f ert-run-tests-batch-and-exit
         python3 ${./zydra-smoke.py} ${package}/bin/zydra-emacs-daemon ${emacsWithPackages}/bin/emacsclient
         touch $out
       '';

@@ -140,6 +140,8 @@ its title or its text."
     (let ((shown (zydra-views-tests--shown)))
       (should (string-match-p "\\`\nBeta\nMon 21 Dec 2026, 14:03\nLinked from: Alpha\n\nNo links\\." shown))
       (should-not (string-search "#+" shown)))
+    ;; Typing goes below the banner, never into the front matter.
+    (should (looking-at "No links\\."))
     ;; The file keeps its front matter.
     (should (string-prefix-p "#+title:      Beta\n" (buffer-string)))))
 

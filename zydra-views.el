@@ -410,7 +410,9 @@ header row with its keys."
                   (zydra-look-header (zydra-look-icon 'note) title '(("Esc" "back") ("Ctrl+W" "close"))))
       (setq-local mode-line-format nil)
       (zydra-look-bar)
-      (zydra-notes--show-banner (car parts) title (nth 2 parts)))))
+      (zydra-notes--show-banner (car parts) title (nth 2 parts))
+      ;; A revert (the file changed on disk) replaces the text the banner covered.
+      (add-hook 'after-revert-hook #'zydra-notes--note-setup nil t))))
 
 (defun zydra-notes--show-banner (id title tags)
   "Cover the front matter with the banner for note ID, TITLE and TAGS."
@@ -423,7 +425,15 @@ header row with its keys."
         (when (> end 0)
           (setq zydra-notes--banner (make-overlay (point-min) (+ (point-min) end) nil t nil))
           (overlay-put zydra-notes--banner 'display (concat "\n" (zydra-notes-banner id title tags)))
-          (overlay-put zydra-notes--banner 'evaporate t))))))
+          (overlay-put zydra-notes--banner 'evaporate t)))))
+  (add-hook 'post-command-hook #'zydra-notes--below-banner nil t)
+  (zydra-notes--below-banner))
+
+(defun zydra-notes--below-banner ()
+  "Keep point below the banner, so typing never lands in the front matter."
+  (when (and (overlayp zydra-notes--banner) (overlay-buffer zydra-notes--banner)
+             (< (point) (overlay-end zydra-notes--banner)))
+    (goto-char (overlay-end zydra-notes--banner))))
 
 (defun zydra-note-new (title tags)
   "Make a note called TITLE with TAGS, and open it."
