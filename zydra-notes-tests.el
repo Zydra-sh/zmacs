@@ -405,5 +405,50 @@ emacsclient printed, read back; `home' is the HOME."
       (should (string-search "~/.config/zydra/emacs/init.el: Symbol’s function definition is void: this-function-does-not-exist" inbox)))
     (should-not (file-exists-p (expand-file-name ".local/state/zydra/emacs-config-error" home)))))
 
+(ert-deftest zydra-notes-enter-asks-the-desktop-for-the-notes-window ()
+  "Enter on a note asks the desktop for the note's own window; when the
+desktop says no, or there is none, the note opens in the Notes window.
+The note's window shows the note, and only a Denote identifier names one."
+  (zydra-notes-tests--in-folder
+    (zydra-notes-tests--seed)
+    (let* ((socket (expand-file-name "sock" (make-temp-file "zydra-desktop" t)))
+           (asked nil)
+           (answer "{\"id\":1,\"result\":{\"window_id\":\"6c1f\"}}\n")
+           (server (make-network-process
+                    :name "zydra-fake-desktop" :family 'local :service socket :server t :noquery t
+                    :filter (lambda (process text)
+                              (push (json-parse-string (string-trim text) :object-type 'alist :array-type 'list)
+                                    asked)
+                              (process-send-string process answer)))))
+      (unwind-protect
+          (let ((zydra-views-desktop-socket socket))
+            (zydra-view "notes")
+            (goto-char (point-min))
+            (search-forward "Beta")
+            (zydra-notes-open-at-point)
+            (should (equal (buffer-name) "*Notes*"))
+            (should (equal asked '(((id . 1) (method . "open_terminal")
+                                    (params (command "zydra-emacs-view" "note" "20261221T140302"))))))
+            (setq answer "{\"id\":1,\"error\":{\"code\":\"rate_limited\",\"message\":\"wait a little\"}}\n")
+            (zydra-notes-open-at-point)
+            (should (string-match-p "--beta\\.org\\'" buffer-file-name))
+            (should (= (length asked) 2)))
+        (delete-process server)))
+    (let ((zydra-views-desktop-socket nil))
+      (zydra-view "notes")
+      (goto-char (point-min))
+      (search-forward "Beta")
+      (should (equal (buffer-name) "*Notes*"))
+      (zydra-notes-open-at-point)
+      (should (string-match-p "--beta\\.org\\'" buffer-file-name)))
+    (zydra-view "note:20261221T140302")
+    (should (string-match-p "--beta\\.org\\'" buffer-file-name))
+    (should-not (window-prev-buffers))
+    (zydra-view "note:20991231T235959")
+    (should (equal (buffer-name) "*Note gone*"))
+    (dolist (name '("note:2026122lT140302" "note:20261221T140302\")" "note:20261221T14030"
+                    "note: 20261221T140302" "note:../20261221T140302"))
+      (should-error (zydra-view name)))))
+
 (provide 'zydra-notes-tests)
 ;;; zydra-notes-tests.el ends here
