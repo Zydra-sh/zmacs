@@ -130,7 +130,7 @@ The views need a few paths filled in at build time (Graphviz for Brain, the daem
 
 ## The views
 
-Run one in a terminal: `zydra-emacs-view notes`, `zydra-emacs-view calendar` or `zydra-emacs-view inbox`. If no daemon answers, the command starts one (server name `zydra`) and waits for it.
+Run one in a terminal: `zydra-emacs-view notes`, `zydra-emacs-view calendar` or `zydra-emacs-view inbox`. `zydra-emacs-view note 20261221T101500` opens one note by its Denote identifier. If no daemon answers, the command starts one (server name `zydra`) and waits for it.
 
 | View | What it shows | Keys |
 | --- | --- | --- |
