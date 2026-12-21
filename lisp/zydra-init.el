@@ -135,6 +135,11 @@
 (cua-mode 1)
 (zydra-keys-mode 1)
 (xterm-mouse-mode 1)
+;; The daemon starts with `mouse-wheel-mode' on but mwheel not loaded, so
+;; the wheel events xterm-mouse makes (<wheel-up>, <wheel-down>) had no
+;; binding and the wheel scrolled nothing.  Turning the mode on binds them.
+(require 'mwheel)
+(mouse-wheel-mode 1)
 (fido-vertical-mode 1)
 
 ;; A terminal sends Esc as the first byte of other keys (arrows are ESC [ A),

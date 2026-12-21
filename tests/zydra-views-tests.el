@@ -289,5 +289,15 @@ reported, not in fixed ones."
       (should (string-search (format "fillcolor=\"%s\"" (plist-get r :surface-strong)) source))
       (should-not (string-search "#1a1310" source)))))
 
+(ert-deftest zydra-init-wheel-scrolls ()
+  "With Zydra's config the wheel events of a terminal frame scroll."
+  ;; A fresh Emacs: zydra-init turns on cua-mode and more for good.
+  (let* ((lisp (file-name-directory (locate-library "zydra-init")))
+         (out (with-output-to-string
+                (call-process (expand-file-name invocation-name invocation-directory) nil standard-output nil
+                              "-Q" "--batch" "-L" lisp "-l" "zydra-init"
+                              "--eval" "(princ (list (key-binding [wheel-up]) (key-binding [wheel-down])))"))))
+    (should (string-suffix-p "(mwheel-scroll mwheel-scroll)" out))))
+
 (provide 'zydra-views-tests)
 ;;; zydra-views-tests.el ends here
