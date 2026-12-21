@@ -97,7 +97,7 @@ Only for frames on a terminal, and only when the title changed."
   "The notes, newest first.  Enter opens the note on its line."
   (zydra-look-view-buffer "Notes" '(:eval (zydra-notes--header)))
   (setq-local hl-line-face 'zydra-select
-              cursor-type nil)
+              zydra-look-no-cursor t)
   (hl-line-mode 1)
   (add-hook 'post-command-hook #'zydra-notes--follow nil t))
 
@@ -112,7 +112,7 @@ Only for frames on a terminal, and only when the title changed."
 
 (defun zydra-notes--tags-text (tags)
   "TAGS as #words, each in its colour."
-  (mapconcat (lambda (tag) (propertize (concat "#" tag) 'face (zydra-look-tag-face tag))) tags " "))
+  (mapconcat (lambda (tag) (propertize (concat "#" tag) 'face 'zydra-accent)) tags " "))
 
 (defun zydra-notes--columns (width)
   "The list's column widths for a WIDTH-column window: (TITLE TAGS DATE)."
@@ -235,8 +235,8 @@ enough, and take it away when it isn't (or the list is gone)."
                  (let ((pane (split-window list-window (- (max 44 (round (* width 0.42)))) 'right)))
                    (set-window-parameter pane 'zydra-pane t)
                    (set-window-parameter pane 'no-other-window t)
-                   (set-window-dedicated-p pane t)
                    (set-window-buffer pane (zydra-notes--preview-buffer))
+                   (set-window-dedicated-p pane t)
                    (with-current-buffer zydra-notes-buffer
                      (setq zydra-notes--shown nil)
                      (zydra-notes-refresh))))))))))
@@ -249,7 +249,7 @@ enough, and take it away when it isn't (or the list is gone)."
           (delay-mode-hooks (org-mode)))
         (setq buffer-read-only t)
         (zydra-look-view-buffer "Notes" (propertize " " 'face 'zydra-bar))
-        (setq-local cursor-type nil
+        (setq-local zydra-look-no-cursor t
                     line-prefix "  "
                     wrap-prefix "  "
                     truncate-lines nil)
@@ -296,10 +296,11 @@ TAGS and its backlinks; for an agent run (DRAWER) its status."
             (if (remove "feed" tags) (concat (propertize "  ·  " 'face 'zydra-muted)
                                              (zydra-notes--tags-text (remove "feed" tags)))
               "")
-            (if status (concat (propertize "  ·  " 'face 'zydra-muted) (zydra-notes--status status)
-                               (if agent (propertize (concat " by " agent) 'face 'zydra-muted) ""))
-              "")
             "\n"
+            (if status (concat (zydra-notes--status status)
+                               (if agent (propertize (concat " by " agent) 'face 'zydra-muted) "")
+                               "\n")
+              "")
             (if from (propertize (concat "Linked from: " (string-join from ", ") "\n") 'face 'zydra-muted) "")
             "\n")))
 
@@ -463,7 +464,7 @@ header row with its keys."
   "The Inbox: ~/notes/inbox.org, one card per entry.  Enter opens the
 entry, or the link under the cursor."
   (zydra-look-view-buffer "Inbox" '(:eval (zydra-inbox--header)))
-  (setq-local cursor-type nil)
+  (setq-local zydra-look-no-cursor t)
   (add-hook 'post-command-hook #'zydra-inbox--mark nil t))
 
 (defvar-local zydra-inbox--count 0)
@@ -533,13 +534,12 @@ carrying its target in `zydra-link'."
                    (append (seq-take body 3) (list (propertize "…" 'face 'zydra-muted)))
                  body))
          (line (lambda (text)
-                 (concat "  "
-                         (propertize (concat (propertize "▎" 'face '(:inherit zydra-accent))
-                                             " " text
-                                             (make-string (max 0 (- inner (string-width text))) ?\s)
-                                             " ")
-                                     'face 'zydra-surface)
-                         "\n"))))
+                 (let ((card (concat (propertize "▎" 'face 'zydra-accent)
+                                     " " text
+                                     (make-string (max 0 (- inner (string-width text))) ?\s)
+                                     " ")))
+                   (add-face-text-property 0 (length card) 'zydra-surface t card)
+                   (concat "  " card "\n")))))
     (propertize (concat (funcall line title) (mapconcat line body "") "\n")
                 'zydra-inbox (plist-get item :pos))))
 
@@ -563,16 +563,22 @@ carrying its target in `zydra-link'."
                    (point-min)))
     (zydra-inbox--mark)))
 
-(defvar-local zydra-inbox--marker nil)
+(defvar-local zydra-inbox--marks nil
+  "The overlays that light up the card at point.")
 
 (defun zydra-inbox--mark ()
-  "Light up the card at point's edge."
-  (when (overlayp zydra-inbox--marker) (delete-overlay zydra-inbox--marker))
+  "Light up the card at point: its own columns, not the margin."
+  (mapc #'delete-overlay zydra-inbox--marks)
+  (setq zydra-inbox--marks nil)
   (when-let* ((pos (get-text-property (point) 'zydra-inbox)))
-    (let ((start (or (text-property-any (point-min) (point-max) 'zydra-inbox pos) (point)))
-          (end (or (next-single-property-change (point) 'zydra-inbox) (point-max))))
-      (setq zydra-inbox--marker (make-overlay start (max start (1- end))))
-      (overlay-put zydra-inbox--marker 'face 'zydra-select))))
+    (save-excursion
+      (goto-char (or (text-property-any (point-min) (point-max) 'zydra-inbox pos) (point)))
+      (while (and (not (eobp)) (eq (get-text-property (point) 'zydra-inbox) pos)
+                  (> (- (line-end-position) (line-beginning-position)) 2))
+        (let ((overlay (make-overlay (+ (line-beginning-position) 2) (line-end-position))))
+          (overlay-put overlay 'face 'zydra-select)
+          (push overlay zydra-inbox--marks))
+        (forward-line 1)))))
 
 (defun zydra-inbox--move (forward)
   "To the next card, or the previous when FORWARD is nil."
@@ -737,7 +743,7 @@ reading pane, the calendar and the inbox."
                   ((derived-mode-p 'zydra-calendar-mode) (zydra-calendar-refresh))
                   ((derived-mode-p 'zydra-inbox-mode) (zydra-inbox-refresh)))))))))
 
-(defun zydra-views--changed (_event)
+(defun zydra-views--changed (&optional _event)
   "Refresh the views half a second after the notes folder changes."
   (unless zydra-views--refresh-timer
     (setq zydra-views--refresh-timer (run-with-timer 0.5 nil #'zydra-views--refresh))))
@@ -755,7 +761,8 @@ depends on the width."
 (defun zydra-views--buffer-changed (frame)
   "FRAME's windows show other buffers: its title, and the Notes view's pane."
   (zydra-views-update-title frame)
-  (zydra-notes-layout frame))
+  (zydra-notes-layout frame)
+  (zydra-look-cursors frame))
 
 (defun zydra-views-setup ()
   "Hook the views into the daemon: colours, titles, note headers, the
@@ -764,7 +771,10 @@ queries for new terminal frames, Denote's folder and the folder watch."
   (setf (alist-get 'title denote-file-name-slug-functions) #'zydra-notes-slug
         (alist-get 'keyword denote-file-name-slug-functions) #'zydra-notes-tag)
   (zydra-look-setup)
+  ;; The first drawing comes before the terminal's colours do.
+  (add-hook 'zydra-look-change-hook #'zydra-views--changed)
   (add-hook 'window-buffer-change-functions #'zydra-views--buffer-changed)
+  (add-hook 'window-selection-change-functions #'zydra-look-cursors)
   (add-hook 'window-size-change-functions #'zydra-views--resized)
   (add-hook 'find-file-hook #'zydra-notes--note-setup)
   (add-hook 'tty-setup-hook #'zydra-views--claim-input)

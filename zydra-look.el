@@ -253,13 +253,6 @@ Nil when no colours are known."
         (zydra-look--face 'zydra-warn :foreground (funcall p :warning)))))
   (run-hooks 'zydra-look-change-hook))
 
-(defun zydra-look-tag-face (tag)
-  "A face for TAG's text: one of the theme's colours, the same each time."
-  (let ((tags (zydra-look-role :tags)))
-    (if tags
-        (list :foreground (aref tags (% (sxhash-equal tag) (length tags))))
-      'zydra-accent)))
-
 ;;;; Asking the terminal
 
 (defconst zydra-look-queries
@@ -403,6 +396,20 @@ while the view is open), at most once in two seconds."
 (defvar-local zydra-views-back nil
   "Non-nil in a buffer a view opened in its own window: Esc goes back.")
 
+(defvar-local zydra-look-no-cursor nil
+  "Non-nil in a view whose selection is its highlight, not the cursor.")
+
+(defun zydra-look-cursors (&optional frame)
+  "Hide FRAME's terminal cursor (DECTCEM) while its selected window shows
+a view with `zydra-look-no-cursor', and show it again after."
+  (let* ((frame (or frame (selected-frame)))
+         (hide (and (frame-live-p frame) (tty-type (frame-terminal frame))
+                    (buffer-local-value 'zydra-look-no-cursor (window-buffer (frame-selected-window frame))))))
+    (when (and (frame-live-p frame) (tty-type (frame-terminal frame))
+               (not (eq hide (frame-parameter frame 'zydra-cursor-hidden))))
+      (set-frame-parameter frame 'zydra-cursor-hidden hide)
+      (send-string-to-terminal (if hide "\e[?25l" "\e[?25h") (frame-terminal frame)))))
+
 (defun zydra-look-view-buffer (title header)
   "Make this buffer a view's: TITLE, HEADER (a header-line format), no
 mode line, the bar's ground under the header."
@@ -446,7 +453,12 @@ on the right of the space when RIGHT."
     (dolist (word (split-string text "[ \t\n]+" t))
       (cond ((string-empty-p line) (setq line word))
             ((<= (+ (string-width line) 1 (string-width word)) width)
-             (setq line (concat line " " word)))
+             ;; A space inside a link belongs to the link.
+             (let ((link (get-text-property 0 'zydra-link word)))
+               (setq line (concat line (if (and link (equal link (get-text-property (1- (length line)) 'zydra-link line)))
+                                           (propertize " " 'face 'link 'zydra-link link)
+                                         " ")
+                                  word))))
             (t (push line lines) (setq line word))))
     (unless (string-empty-p line) (push line lines))
     (mapcar (lambda (line) (truncate-string-to-width line width nil nil "…")) (nreverse lines))))
@@ -470,21 +482,31 @@ on the right of the space when RIGHT."
 (defun zydra-look-header (icon name keys &optional right)
   "A header row: ICON and NAME in the bar's segment, then KEYS, each
 \(KEY WHAT), as keycaps with their words, then RIGHT at the right edge.
-Every character has its face, the rest of the row is the bar."
-  (let ((left (concat (propertize (concat " " icon " " name " ") 'face 'zydra-segment)
-                      (propertize "\ue0b0" 'face 'zydra-segment-tip)
-                      (mapconcat (lambda (key)
-                                   (concat (propertize "  " 'face 'zydra-bar)
-                                           (zydra-look-keycap (car key))
-                                           (propertize (concat " " (cadr key)) 'face 'zydra-hint)))
-                                 keys ""))))
+Every character has its face, the rest of the row is the bar.  When
+the window is too narrow, RIGHT goes first, then the keys before the
+last, from the right, as the desktop's bar drops its hints."
+  (let* ((width (window-total-width))
+         (segment (concat (propertize (concat " " icon " " name " ") 'face 'zydra-segment)
+                          (propertize "\ue0b0" 'face 'zydra-segment-tip)))
+         (hint (lambda (key)
+                 (concat (propertize "  " 'face 'zydra-bar)
+                         (zydra-look-keycap (car key))
+                         (propertize (concat " " (cadr key)) 'face 'zydra-hint))))
+         (fits (lambda (keys right)
+                 (<= (+ (string-width segment) (string-width (mapconcat hint keys ""))
+                        (if right (+ 3 (string-width right)) 0))
+                     width))))
+    (unless (funcall fits keys right) (setq right nil))
+    (while (and (cdr keys) (not (funcall fits keys right)))
+      (setq keys (append (butlast keys 2) (last keys))))
+    (let ((left (concat segment (mapconcat hint keys ""))))
     (if (or (null right) (string-empty-p right))
         left
       (concat left
               (propertize " " 'face 'zydra-bar
                           'display `(space :align-to (- right ,(1+ (string-width right)))))
               (propertize right 'face '(:inherit (zydra-muted zydra-bar)))
-              (propertize " " 'face 'zydra-bar)))))
+              (propertize " " 'face 'zydra-bar))))))
 
 (defun zydra-look-bar ()
   "Draw this buffer's header row on the bar's ground."

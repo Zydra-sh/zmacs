@@ -163,21 +163,39 @@ time, untimed first."
         ((equal (plist-get item :type) "deadline") '(:inherit zydra-surface :inherit zydra-bad))
         (t 'zydra-surface)))
 
-(defun zydra-calendar--chip (item width)
-  "ITEM as a chip WIDTH columns wide, for a day column."
+(defun zydra-calendar--chip-lines (item width rows)
+  "ITEM as a chip WIDTH columns wide and ROWS rows tall, as a list of
+lines: its time and title (wrapped onto the rows it has), its marks."
   (let* ((marks (concat (if (plist-get item :repeat) "\U000F0456" "")
                         (or (zydra-calendar--status (plist-get item :run)) "")))
          (start (plist-get item :start))
-         (label (concat (if (equal (plist-get item :type) "deadline") "! " "")
-                        (if start (concat (zydra-calendar--clock start) " ") "")
-                        (plist-get item :title)))
-         (room (- width 1 (if (string-empty-p marks) 0 (1+ (string-width marks)))))
-         (face (zydra-calendar--chip-face item)))
-    (concat (propertize (concat " " (zydra-look-fit label (max 1 room))) 'face face)
-            (if (string-empty-p marks) ""
-              (concat (propertize " " 'face face)
-                      (propertize marks 'face (list :inherit face))))
-            "")))
+         (face (zydra-calendar--chip-face item))
+         (words (split-string (concat (if (equal (plist-get item :type) "deadline") "! " "")
+                                      (if start (concat (zydra-calendar--clock start) " ") "")
+                                      (plist-get item :title))
+                              " " t))
+         (first-room (- width 1 (if (string-empty-p marks) 0 (1+ (string-width marks)))))
+         (lines nil))
+    (dotimes (row rows)
+      (let ((room (if (= row 0) first-room (1- width)))
+            (line ""))
+        (while (and words (or (string-empty-p line)
+                              (<= (+ (string-width line) 1 (string-width (car words))) room)))
+          (setq line (if (string-empty-p line) (pop words) (concat line " " (pop words)))))
+        ;; The last row shows what's left, cut.
+        (when (and words (= row (1- rows)))
+          (setq line (concat line " " (string-join words " "))
+                words nil))
+        (push (concat (propertize (concat " " (zydra-look-fit line (max 1 room))) 'face face)
+                      (if (and (= row 0) (not (string-empty-p marks)))
+                          (concat (propertize " " 'face face) (propertize marks 'face (list :inherit face)))
+                        ""))
+              lines)))
+    (nreverse lines)))
+
+(defun zydra-calendar--chip (item width)
+  "ITEM as a one-row chip WIDTH columns wide."
+  (car (zydra-calendar--chip-lines item width 1)))
 
 (defun zydra-calendar--cell (text width face)
   "TEXT padded to WIDTH, in FACE where it has none."
@@ -185,14 +203,12 @@ time, untimed first."
     (font-lock-append-text-property 0 (length text) 'face face text)
     text))
 
-(defun zydra-calendar--place (items first days hours)
-  "Lay ITEMS out on a grid of DAYS columns from FIRST and HOURS rows (a
-list of hours): a vector per day of row contents, each nil, (ITEM .
-start) or (ITEM . more), and the untimed items per day."
+(defun zydra-calendar--place (items first days start-hour rows step)
+  "Lay ITEMS out on a grid of DAYS columns from FIRST and ROWS rows of
+STEP minutes from START-HOUR: a vector per day of rows, each nil or
+\(ITEM ROW-OF-THE-ITEM . ROWS-OF-THE-ITEM), and the untimed items per day."
   (let ((grid (make-vector days nil))
-        (untimed (make-vector days nil))
-        (rows (length hours))
-        (first-hour (car hours)))
+        (untimed (make-vector days nil)))
     (dotimes (column days) (aset grid column (make-vector rows nil)))
     (dolist (item items)
       (let ((column (- (plist-get item :day) first))
@@ -201,27 +217,36 @@ start) or (ITEM . more), and the untimed items per day."
           (if (not start)
               (aset untimed column (append (aref untimed column) (list item)))
             (let* ((cells (aref grid column))
-                   (row (max 0 (min (1- rows) (- (/ start 60) first-hour))))
+                   (row (max 0 (min (1- rows) (/ (- start (* 60 start-hour)) step))))
                    (end (plist-get item :end))
-                   (span (if end (max 1 (ceiling (- end (* 60 (+ first-hour row))) 60.0)) 1)))
-              ;; The first free row from the item's hour, then as many as it lasts.
+                   (want (if end
+                             (max 1 (ceiling (- end (+ (* 60 start-hour) (* row step))) (float step)))
+                           (/ 60 step))))
+              ;; The first free row from the item's time, then as many as
+              ;; it lasts (an hour without an end) while they're free.
               (while (and (< row rows) (aref cells row)) (setq row (1+ row)))
               (when (< row rows)
-                (aset cells row (cons item 'start))
-                (let ((more (1+ row)))
-                  (while (and (< more rows) (< (- more row) span) (not (aref cells more)))
-                    (aset cells more (cons item 'more))
-                    (setq more (1+ more))))))))))
+                (let ((span 1))
+                  (while (and (< span want) (< (+ row span) rows) (not (aref cells (+ row span))))
+                    (setq span (1+ span)))
+                  (dotimes (index span)
+                    (aset cells (+ row index) (cons item (cons index span)))))))))))
     (cons grid untimed)))
 
-(defun zydra-calendar--hours (items)
-  "The hours the grid shows: 8 to 20 at least, more for ITEMS outside."
+(defun zydra-calendar--hours (items rows)
+  "The first and last hour the grid shows and its rows per hour (1 or
+2): 8 to 20 at least, more for ITEMS outside, half hours when ROWS has
+room for them, then later and earlier hours while it has more."
   (let ((low 8) (high 20))
     (dolist (item items)
       (when-let* ((start (plist-get item :start)))
         (setq low (min low (/ start 60))
               high (max high (/ (or (plist-get item :end) start) 60)))))
-    (number-sequence low (min 23 high))))
+    (setq high (min 23 high))
+    (let ((per-hour (if (>= rows (* 2 (- high low -1))) 2 1)))
+      (while (and (<= (* per-hour (- high low -1 -1)) rows) (< high 22)) (setq high (1+ high)))
+      (while (and (<= (* per-hour (- high low -1 -1)) rows) (> low 6)) (setq low (1- low)))
+      (list low high per-hour))))
 
 (defun zydra-calendar--day-name (day &optional long)
   "DAY (absolute) as Mon 21, or Monday 21 December when LONG."
@@ -239,21 +264,40 @@ start) or (ITEM . more), and the untimed items per day."
   (let ((now (decode-time (zydra-look-now))))
     (+ (* 60 (decoded-time-hour now)) (decoded-time-minute now))))
 
-(defun zydra-calendar--week (items first days width)
-  "The week grid of ITEMS: DAYS columns from FIRST in WIDTH columns."
+(defun zydra-calendar--day-face (day today)
+  "The face of DAY's name, TODAY being today."
+  (let ((weekday (calendar-day-of-week (calendar-gregorian-from-absolute day))))
+    (cond ((= day today) 'zydra-segment)
+          ((< day today) '(:inherit (zydra-faint zydra-surface)))
+          ((memq weekday '(0 6)) '(:inherit (zydra-muted zydra-surface)))
+          (t '(:inherit (zydra-title zydra-surface))))))
+
+(defun zydra-calendar--week (items first days width height)
+  "The week grid of ITEMS: DAYS columns from FIRST in WIDTH columns and,
+when the hours fit, HEIGHT rows."
   (let* ((today (zydra-calendar--today))
          (column-width (/ (- width zydra-calendar-gutter) days))
          (inner (1- column-width))
-         (hours (zydra-calendar--hours items))
-         (placed (zydra-calendar--place items first days hours))
+         (untimed-rows (seq-reduce (lambda (most item)
+                                     (max most (seq-count (lambda (other)
+                                                            (and (not (plist-get other :start))
+                                                                 (= (plist-get other :day) (plist-get item :day))))
+                                                          items)))
+                                   items 0))
+         (shape (zydra-calendar--hours items (- height 2 untimed-rows)))
+         (start-hour (nth 0 shape))
+         (per-hour (nth 2 shape))
+         (step (/ 60 per-hour))
+         (rows (* per-hour (- (nth 1 shape) start-hour -1)))
+         (placed (zydra-calendar--place items first days start-hour rows step))
          (grid (car placed))
          (untimed (cdr placed))
-         (untimed-rows (seq-reduce (lambda (most list) (max most (length list))) untimed 0))
          (now (zydra-calendar--now))
          (now-row (and (<= first today) (< today (+ first days))
-                       (<= (car hours) (/ now 60) (car (last hours)))
-                       (- (/ now 60) (car hours))))
+                       (<= (* 60 start-hour) now) (< now (+ (* 60 start-hour) (* rows step)))
+                       (/ (- now (* 60 start-hour)) step)))
          (separator (propertize "│" 'face 'zydra-rule))
+         (columns (number-sequence 0 (1- days)))
          (lines nil))
     (cl-flet ((column-face (day) (if (= day today) 'zydra-today nil))
               (gutter (text &optional face) (propertize (zydra-look-fit text zydra-calendar-gutter t)
@@ -261,21 +305,15 @@ start) or (ITEM . more), and the untimed items per day."
       ;; The days.
       (push (concat (make-string zydra-calendar-gutter ?\s)
                     (mapconcat (lambda (column)
-                                 (let* ((day (+ first column))
-                                        (face (cond ((= day today) 'zydra-segment)
-                                                    ((< day today) '(:inherit (zydra-faint zydra-surface)))
-                                                    ((>= (calendar-day-of-week (calendar-gregorian-from-absolute day)) 6)
-                                                     '(:inherit (zydra-muted zydra-surface)))
-                                                    ((= (calendar-day-of-week (calendar-gregorian-from-absolute day)) 0)
-                                                     '(:inherit (zydra-muted zydra-surface)))
-                                                    (t '(:inherit (zydra-title zydra-surface))))))
-                                   (propertize (concat " " (propertize (zydra-look-fit (zydra-calendar--day-name day) (1- column-width)) 'face face))
+                                 (let ((day (+ first column)))
+                                   (propertize (concat " " (propertize (zydra-look-fit (zydra-calendar--day-name day) (1- column-width))
+                                                                       'face (zydra-calendar--day-face day today)))
                                                'zydra-day day)))
-                               (number-sequence 0 (1- days)) ""))
+                               columns ""))
             lines)
       ;; Entries without a time.
       (dotimes (row untimed-rows)
-        (push (concat (gutter (if (= row 0) "all day" "") 'zydra-faint)
+        (push (concat (gutter (if (= row 0) "all day " ""))
                       (mapconcat (lambda (column)
                                    (let* ((day (+ first column))
                                           (item (nth row (aref untimed column))))
@@ -284,37 +322,35 @@ start) or (ITEM . more), and the untimed items per day."
                                                              (propertize (zydra-calendar--chip item inner) 'zydra-entry item)
                                                            (zydra-calendar--cell "" inner (column-face day))))
                                                  'zydra-day day)))
-                                 (number-sequence 0 (1- days)) ""))
+                                 columns ""))
               lines))
-      ;; The hours, and the now line after the row of its hour.
-      (seq-do-indexed
-       (lambda (hour row)
-         (push (concat (gutter (format "%2d:00 " hour))
-                       (mapconcat (lambda (column)
-                                    (let* ((day (+ first column))
-                                           (cell (aref (aref grid column) row)))
-                                      (propertize
-                                       (concat separator
-                                               (cond ((null cell) (zydra-calendar--cell "" inner (column-face day)))
-                                                     ((eq (cdr cell) 'start)
-                                                      (propertize (zydra-calendar--chip (car cell) inner) 'zydra-entry (car cell)))
-                                                     (t (propertize (zydra-calendar--cell "" inner (zydra-calendar--chip-face (car cell)))
-                                                                    'zydra-entry (car cell)))))
-                                       'zydra-day day)))
-                                  (number-sequence 0 (1- days)) ""))
-               lines)
-         (when (eql row now-row)
-           (push (concat (gutter (concat (zydra-calendar--clock now) " ") 'zydra-now)
-                         (mapconcat (lambda (column)
-                                      (let ((day (+ first column)))
-                                        (propertize
-                                         (if (= day today)
-                                             (propertize (concat "●" (make-string inner ?─)) 'face 'zydra-now)
-                                           (concat separator (make-string inner ?\s)))
-                                         'zydra-day day)))
-                                    (number-sequence 0 (1- days)) ""))
-                 lines)))
-       hours))
+      ;; The hours, and the now line after the row it falls in.
+      (dotimes (row rows)
+        (let ((minutes (+ (* 60 start-hour) (* row step))))
+          (push (concat (gutter (if (= (% minutes 60) 0) (format "%2d:00 " (/ minutes 60)) ""))
+                        (mapconcat (lambda (column)
+                                     (let* ((day (+ first column))
+                                            (cell (aref (aref grid column) row)))
+                                       (propertize
+                                        (concat separator
+                                                (if (null cell)
+                                                    (zydra-calendar--cell "" inner (column-face day))
+                                                  (propertize (nth (cadr cell) (zydra-calendar--chip-lines (car cell) inner (cddr cell)))
+                                                              'zydra-entry (car cell))))
+                                        'zydra-day day)))
+                                   columns ""))
+                lines))
+        (when (eql row now-row)
+          (push (concat (gutter (concat (zydra-calendar--clock now) " ") 'zydra-now)
+                        (mapconcat (lambda (column)
+                                     (let ((day (+ first column)))
+                                       (propertize
+                                        (if (= day today)
+                                            (propertize (concat "●" (make-string inner ?─)) 'face 'zydra-now)
+                                          (concat separator (zydra-calendar--cell "" inner (column-face day))))
+                                        'zydra-day day)))
+                                   columns ""))
+                lines))))
     (mapconcat #'identity (nreverse lines) "\n")))
 
 (defun zydra-calendar--agenda (items first days width)
@@ -388,6 +424,11 @@ start) or (ITEM . more), and the untimed items per day."
   (let ((window (get-buffer-window (current-buffer) t)))
     (if window (window-max-chars-per-line window) 80)))
 
+(defun zydra-calendar--height ()
+  "The rows the Calendar has."
+  (let ((window (get-buffer-window (current-buffer) t)))
+    (if window (window-body-height window) 24)))
+
 (defun zydra-calendar-refresh ()
   "Draw the Calendar again, keeping the day at point."
   (interactive)
@@ -403,7 +444,7 @@ start) or (ITEM . more), and the untimed items per day."
          (inhibit-read-only t))
     (setq zydra-calendar--range (cons first days))
     (erase-buffer)
-    (insert (if grid (zydra-calendar--week items first days width)
+    (insert (if grid (zydra-calendar--week items first days width (zydra-calendar--height))
               (zydra-calendar--agenda items first days width))
             "\n")
     (goto-char (point-min))
@@ -505,7 +546,8 @@ day at point."
     (with-current-buffer buffer
       (unless (derived-mode-p 'zydra-calendar-mode)
         (zydra-calendar-mode))
-      (setq zydra-calendar-start (zydra-calendar--today))
+      (setq zydra-calendar-start (zydra-calendar--today)
+            zydra-calendar-span 'week)
       (zydra-calendar-refresh))))
 
 (provide 'zydra-calendar)
