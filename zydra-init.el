@@ -17,8 +17,8 @@
 ;;
 ;; Nothing is bound to Meta, because Zydra owns the Alt chords, and nothing
 ;; needs Ctrl+Shift, which terminals without the Kitty keyboard protocol
-;; send as plain Ctrl.  Colours are the terminal's eight ANSI colours, which
-;; Zydra sets from the desktop's theme, so the faces follow the theme.
+;; send as plain Ctrl.  Colours are the desktop theme's, as the terminal
+;; reports them (zydra-look.el), so the faces follow the theme.
 
 ;;; Code:
 
@@ -44,9 +44,12 @@
 (setq-default mode-line-format nil)
 
 (defun zydra-init-file-header ()
-  "The header line of a buffer that no view gave its own."
-  (zydra-views-header (concat (buffer-name) (if (and buffer-file-name (buffer-modified-p)) " *" ""))
-                      '("Ctrl+S" "save") '("Ctrl+K" "commands") '("Ctrl+W" "close")))
+  "The header row of a buffer that no view gave its own."
+  (zydra-look-header (zydra-look-icon 'note)
+                     (concat (or zydra-title (buffer-name))
+                             (if (and buffer-file-name (buffer-modified-p)) " *" ""))
+                     (append (and zydra-views-back '(("Esc" "back")))
+                             '(("Ctrl+S" "save") ("Ctrl+K" "commands") ("Ctrl+W" "close")))))
 
 (setq-default header-line-format '(:eval (zydra-init-file-header)))
 
@@ -88,7 +91,7 @@
   (interactive)
   (cond ((minibufferp) (abort-minibuffers))
         ((region-active-p) (deactivate-mark))
-        ((and (zydra-notes-note-buffer-p) (window-prev-buffers))
+        ((and (or (zydra-notes-note-buffer-p) zydra-views-back) (window-prev-buffers))
          (previous-buffer))
         (t (keyboard-quit))))
 
@@ -158,49 +161,74 @@
 
 ;;;; Look
 
-(deftheme zydra "Zydra's faces, in the terminal's ANSI colours.")
+;; The faces follow the desktop's theme: its colours as the terminal
+;; reports them (zydra-look.el), in truecolor, else the terminal's named
+;; ANSI colours.  The default face keeps the terminal's own foreground
+;; and background.
 
-(custom-theme-set-faces
- 'zydra
- '(header-line ((t :inherit nil :weight normal)))
- '(zydra-header ((t :weight bold :foreground "blue")))
- '(zydra-key ((t :foreground "black" :background "white")))
- '(mode-line ((t :inverse-video t)))
- '(minibuffer-prompt ((t :weight bold :foreground "blue")))
- '(region ((t :inverse-video t)))
- '(isearch ((t :foreground "black" :background "yellow")))
- '(lazy-highlight ((t :underline t)))
- '(shadow ((t :weight light)))
- '(link ((t :foreground "blue" :underline t)))
- '(error ((t :foreground "red" :weight bold)))
- '(warning ((t :foreground "yellow" :weight bold)))
- '(success ((t :foreground "green" :weight bold)))
- '(font-lock-comment-face ((t :weight light :slant italic)))
- '(font-lock-string-face ((t :foreground "green")))
- '(font-lock-keyword-face ((t :foreground "magenta")))
- '(font-lock-function-name-face ((t :foreground "blue")))
- '(font-lock-type-face ((t :foreground "yellow")))
- '(font-lock-constant-face ((t :foreground "cyan")))
- '(font-lock-variable-name-face ((t :foreground "red")))
- '(org-document-title ((t :weight bold :foreground "blue")))
- '(org-document-info-keyword ((t :weight light)))
- '(org-meta-line ((t :weight light)))
- '(org-level-1 ((t :weight bold :foreground "blue")))
- '(org-level-2 ((t :weight bold :foreground "magenta")))
- '(org-level-3 ((t :weight bold :foreground "cyan")))
- '(org-level-4 ((t :weight bold :foreground "green")))
- '(org-todo ((t :weight bold :foreground "red")))
- '(org-done ((t :weight bold :foreground "green")))
- '(org-date ((t :foreground "cyan")))
- '(org-tag ((t :weight light)))
- '(org-agenda-date ((t :foreground "blue")))
- '(org-agenda-date-today ((t :weight bold :foreground "blue" :underline t)))
- '(org-agenda-date-weekend ((t :foreground "blue" :weight light)))
- '(org-scheduled ((t :foreground "green")))
- '(org-scheduled-today ((t :foreground "green" :weight bold)))
- '(org-agenda-structure ((t :weight bold))))
+(deftheme zydra "Zydra's faces, in the desktop theme's colours.")
 
-(enable-theme 'zydra)
+(defun zydra-init--faces ()
+  "The zydra theme's faces for the current colours."
+  (let* ((r (zydra-look-roles))
+         (c (lambda (role fallback) (if r (plist-get r role) fallback)))
+         (tag (lambda (index fallback) (if r (aref (plist-get r :tags) index) fallback)))
+         (accent (funcall c :accent "blue"))
+         (fg (funcall c :fg "white")))
+    `((header-line ((t :inherit nil :weight normal :foreground ,fg ,@(and r (list :background (plist-get r :base))))))
+      (mode-line ((t :inverse-video t)))
+      (vertical-border ((t :foreground ,(funcall c :rule "white"))))
+      (minibuffer-prompt ((t :weight bold :foreground ,accent)))
+      (region ((t ,@(if r (list :background (plist-get r :select)) '(:inverse-video t)))))
+      (highlight ((t ,@(if r (list :background (plist-get r :select)) '(:inverse-video t)))))
+      (hl-line ((t ,@(if r (list :background (plist-get r :surface)) '(:underline t)))))
+      (isearch ((t :foreground ,(funcall c :canvas "black") :background ,(funcall c :warning "yellow"))))
+      (lazy-highlight ((t ,@(if r (list :background (plist-get r :surface-strong)) '(:underline t)))))
+      (completions-common-part ((t :foreground ,accent)))
+      (icomplete-selected-match ((t ,@(if r (list :background (plist-get r :select)) '(:inverse-video t)))))
+      (shadow ((t :foreground ,(funcall c :muted "white") :weight ,(if r 'normal 'light))))
+      (link ((t :foreground ,accent :underline t)))
+      (error ((t :foreground ,(funcall c :danger "red") :weight bold)))
+      (warning ((t :foreground ,(funcall c :warning "yellow") :weight bold)))
+      (success ((t :foreground ,(funcall c :ok "green") :weight bold)))
+      (font-lock-comment-face ((t :foreground ,(funcall c :muted "white") :slant italic)))
+      (font-lock-string-face ((t :foreground ,(funcall tag 3 "green"))))
+      (font-lock-keyword-face ((t :foreground ,(funcall tag 1 "magenta"))))
+      (font-lock-function-name-face ((t :foreground ,accent)))
+      (font-lock-type-face ((t :foreground ,(funcall tag 4 "yellow"))))
+      (font-lock-constant-face ((t :foreground ,(funcall tag 2 "cyan"))))
+      (font-lock-variable-name-face ((t :foreground ,(funcall tag 5 "red"))))
+      (org-document-title ((t :weight bold :foreground ,fg)))
+      (org-document-info-keyword ((t :foreground ,(funcall c :faint "white"))))
+      (org-meta-line ((t :foreground ,(funcall c :faint "white"))))
+      (org-drawer ((t :foreground ,(funcall c :faint "white"))))
+      (org-special-keyword ((t :foreground ,(funcall c :faint "white"))))
+      (org-property-value ((t :foreground ,(funcall c :muted "white"))))
+      (org-block ((t ,@(and r (list :background (plist-get r :surface) :extend t)))))
+      (org-block-begin-line ((t :foreground ,(funcall c :faint "white"))))
+      (org-block-end-line ((t :foreground ,(funcall c :faint "white"))))
+      (org-level-1 ((t :weight bold :foreground ,accent)))
+      (org-level-2 ((t :weight bold :foreground ,(funcall tag 1 "magenta"))))
+      (org-level-3 ((t :weight bold :foreground ,(funcall tag 2 "cyan"))))
+      (org-level-4 ((t :weight bold :foreground ,(funcall tag 3 "green"))))
+      (org-todo ((t :weight bold :foreground ,(funcall c :danger "red"))))
+      (org-done ((t :weight bold :foreground ,(funcall c :ok "green"))))
+      (org-date ((t :foreground ,(funcall c :muted "cyan") :underline nil)))
+      (org-tag ((t :foreground ,(funcall c :muted "white"))))
+      (org-link ((t :inherit link)))
+      (org-checkbox ((t :foreground ,accent :weight bold)))
+      (org-list-dt ((t :weight bold))))))
+
+(defun zydra-init-faces ()
+  "Give the zydra theme the current colours."
+  (apply #'custom-theme-set-faces 'zydra (zydra-init--faces))
+  (enable-theme 'zydra))
+
+(let ((table (or standard-display-table (setq standard-display-table (make-display-table)))))
+  (set-display-table-slot table 'vertical-border (make-glyph-code ?│ 'vertical-border)))
+
+(zydra-init-faces)
+(add-hook 'zydra-look-change-hook #'zydra-init-faces)
 
 (provide 'zydra-init)
 ;;; zydra-init.el ends here

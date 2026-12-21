@@ -26,6 +26,8 @@ let
     ./zydra-context.el
     ./zydra-notes.el
     ./zydra-jobs.el
+    ./zydra-look.el
+    ./zydra-calendar.el
     ./zydra-views.el
     ./zydra-init.el
     ./zydra-daemon.el

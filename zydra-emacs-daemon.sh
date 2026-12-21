@@ -10,6 +10,10 @@
 # cloud desktop's daemon runs in a sandbox and puts its socket where the
 # desktop reaches it): emacsclient -s takes the same.
 emacs=@emacs@/bin/emacs
+# Zydra's terminals draw 24-bit colour, and the views' faces are the desktop
+# theme's exact colours.  Emacs decides a terminal frame's colours from its
+# own environment, not the emacsclient's, so the daemon carries it.
+export COLORTERM=truecolor
 lisp=@lisp@
 server=${ZYDRA_EMACS_SERVER:-zydra}
 

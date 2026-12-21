@@ -114,6 +114,13 @@ Letters without an ASCII form stay as they are."
   "TIME as a Denote identifier, in local time."
   (format-time-string "%Y%m%dT%H%M%S" time))
 
+(defun zydra-notes-id-time (id)
+  "The time a Denote identifier ID names (local time)."
+  (encode-time (list (string-to-number (substring id 13 15)) (string-to-number (substring id 11 13))
+                     (string-to-number (substring id 9 11)) (string-to-number (substring id 6 8))
+                     (string-to-number (substring id 4 6)) (string-to-number (substring id 0 4))
+                     nil -1 nil)))
+
 (defun zydra-notes--front-matter (title date tags id)
   "Denote's org front matter for TITLE, DATE (a time), TAGS and ID."
   (let ((system-time-locale "C"))
