@@ -1,5 +1,7 @@
 ;;; zydra-jobs-tests.el --- Tests for the jobs: the export, New job, reschedule  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; emacs -Q --batch -L DIR -l zydra-jobs-tests -f ert-run-tests-batch-and-exit
 ;;
 ;; DIR holds the built zydra-*.el.  The program tests run

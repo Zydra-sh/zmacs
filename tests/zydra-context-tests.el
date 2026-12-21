@@ -1,5 +1,7 @@
 ;;; zydra-context-tests.el --- Tests for zydra-context  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; emacs -Q --batch -L nix/zpkm-emacs -l zydra-context-tests -f ert-run-tests-batch-and-exit
 ;;
 ;; The first tests call `zydra-context' in this Emacs.  The daemon test does

@@ -1,5 +1,7 @@
 ;;; zydra-jobs.el --- Agent jobs in the notes folder: the export, New job, reschedule  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; A job is an org heading tagged :agent: in an .org file directly in the
 ;; notes folder (ZPKM spec v2 section 7):
 ;;

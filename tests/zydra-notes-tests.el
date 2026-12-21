@@ -1,5 +1,7 @@
 ;;; zydra-notes-tests.el --- Tests for the notes, the views and the daemon  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; emacs -Q --batch -L DIR -l zydra-notes-tests -f ert-run-tests-batch-and-exit
 ;;
 ;; DIR holds the built zydra-*.el (zydra-views.el with Graphviz's path), and

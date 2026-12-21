@@ -1,5 +1,7 @@
 ;;; zydra-layer-header.el --- Zydra's header row in Org, agenda and Dired  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; The `header' part of `zydra-layer-mode'.  Buffers in the modes of
 ;; `zydra-layer-header-modes' get a header row like Zydra's bar: an icon and
 ;; the buffer's name (an Org file's title, the agenda, a folder) in a

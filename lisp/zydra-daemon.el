@@ -1,5 +1,7 @@
 ;;; zydra-daemon.el --- How Zydra's Emacs daemon starts  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; bin/zydra-emacs-daemon runs
 ;;
 ;;   emacs --fg-daemon=zydra -Q -L SITE-LISP -l zydra-daemon -f zydra-daemon-start

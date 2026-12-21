@@ -1,5 +1,7 @@
 ;;; zydra-init.el --- Zydra's shipped Emacs config  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; The config the daemon runs unless ~/.config/zydra/emacs/own-config
 ;; replaces it (ZPKM spec v1 5.4).  Your ~/.config/zydra/emacs/init.el
 ;; loads after this file.

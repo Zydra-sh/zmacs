@@ -1,5 +1,7 @@
 ;;; zydra-calendar.el --- The Calendar view: the week as days in columns  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; The Calendar shows the notes folder's org files as a week: one column
 ;; per day, Monday first, an hour gutter on the left, today's column lit,
 ;; and a now line in the theme's accent.  Each entry is a chip at its hour

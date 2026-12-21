@@ -1,5 +1,7 @@
 ;;; zydra-layer-theme.el --- The layer's theme: faces from one palette  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; The `theme' part of `zydra-layer-mode'.  A custom theme, `zydra-layer',
 ;; computed from the palette (`zydra-layer-colors') the way Zydra's views
 ;; are drawn: headings in the accent and the tag colours, blocks on a
@@ -8,7 +10,7 @@
 ;;
 ;; It sits on a base theme that covers the faces it doesn't name (Magit,
 ;; diffs and so on): in Dark, the themes that were on when the layer
-;; started (doom-one-violet); in Light, `zydra-layer-light-base-theme'
+;; started (for example doom-one); in Light, `zydra-layer-light-base-theme'
 ;; (doom-one-light) when it can be loaded.  Off puts back the themes that
 ;; were on before.
 

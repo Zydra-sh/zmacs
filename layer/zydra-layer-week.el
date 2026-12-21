@@ -1,5 +1,7 @@
 ;;; zydra-layer-week.el --- The agenda as a week grid  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; The `agenda' part of `zydra-layer-mode'.  `zydra-layer-week' shows the
 ;; agenda files (`org-agenda-files') as Zydra's Calendar shows its notes: a
 ;; week of days in columns, an hour gutter on the left, today's column lit

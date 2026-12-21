@@ -1,5 +1,7 @@
 ;;; zydra-layer.el --- Zydra's look for an everyday Emacs  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; The look of Zydra's Emacs views (the ZPKM Notes and Calendar windows),
 ;; as a layer for an ordinary Emacs config.  Off until you turn it on:
 ;;
@@ -18,8 +20,8 @@
 ;;   notes   `zydra-layer-notes': the Denote notes as a list with a reading
 ;;           pane (zydra-layer-notes.el)
 ;;
-;; The palette is your own theme's (`zydra-layer-own-palette', which the Nix
-;; module fills from the system theme) or Zydra's desktop presets, chosen by
+;; The palette is your own theme's (`zydra-layer-own-palette', which zmacs's
+;; home-manager module fills from programs.zmacs.look.ownPalette) or Zydra's desktop presets, chosen by
 ;; `zydra-layer-palette'; `zydra-layer-variant' picks Dark or Light.  The
 ;; colours of the header row, the week grid and the note list are derived
 ;; from that palette the way Zydra's desktop derives its bar: the bar's
@@ -64,8 +66,8 @@ mode on, or use `zydra-layer-toggle-part'."
   "Your theme's colours as an alist of (NAME . \"#rrggbb\"), NAME one of
 bg, fg, alt-bg, alt-fg, accent, base0 to base8, and red, orange, green,
 teal, yellow, blue, magenta, violet, cyan, pink (each also as NAME-dark).
-The Nix module sets it from the system theme (themeHelpers.elispColors).
-Nil means Doom One's, the colours of doom-one-violet.")
+zmacs's home-manager module sets it from programs.zmacs.look.ownPalette.
+Nil means Doom One's.")
 
 (defconst zydra-layer--doom-one
   '((bg . "#282c34") (fg . "#bbc2cf") (alt-bg . "#21242b") (alt-fg . "#5B6268")
@@ -73,7 +75,7 @@ Nil means Doom One's, the colours of doom-one-violet.")
     (red . "#ff6c6b") (orange . "#da8548") (green . "#98be65") (teal . "#4db5bd")
     (yellow . "#ECBE7B") (blue . "#51afef") (magenta . "#c678dd") (violet . "#a9a1e1")
     (cyan . "#46D9FF") (pink . "#D588D2"))
-  "Doom One, the palette of doom-one-violet, when no own palette is set.")
+  "Doom One's colours, when no own palette is set.")
 
 (defconst zydra-layer--doom-one-light
   '((bg . "#fafafa") (fg . "#383a42") (base4 . "#c9c9c9") (base8 . "#1b2229")
@@ -160,7 +162,7 @@ black or white, whichever reads better there."
     (append own zydra-layer--doom-one)))
 
 (defun zydra-layer--accent-name (own)
-  "The name of OWN's colour the accent is (violet for doom-one-violet)."
+  "The name of OWN's colour the accent is (violet for Doom One's)."
   (let ((accent (zydra-layer--normal (alist-get 'accent own))))
     (or (seq-find (lambda (name) (equal (zydra-layer--normal (alist-get name own)) accent))
                   '(violet blue magenta cyan teal green yellow orange red pink))

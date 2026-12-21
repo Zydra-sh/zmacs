@@ -1,5 +1,7 @@
 ;;; zydra-notes.el --- The notes folder and the single-writer functions  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; Notes live flat in `zydra-notes-directory' (~/notes) as Denote files:
 ;;
 ;;   20261221T140301--plan-the-trip__travel_rome.org

@@ -1,5 +1,7 @@
 ;;; zydra-layer-notes.el --- The Denote notes as a list with a reading pane  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; The `notes' part of `zydra-layer-mode'.  `zydra-layer-notes' lists the
 ;; notes of `denote-directory' (with a prefix argument, of a silo from
 ;; `denote-silo-directories') the way Zydra's Notes view does: an icon, the

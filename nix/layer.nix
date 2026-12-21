@@ -22,7 +22,7 @@ let
     cp ${../layer}/*.el .
     HOME=$TMPDIR emacs -Q --batch -L . --eval '(setq byte-compile-error-on-warn t)' \
       -f batch-byte-compile *.el
-    cp ${../tests/zydra-layer-tests.el} .
+    cp ${../tests/zydra-layer-tests.el} zydra-layer-tests.el
     HOME=$TMPDIR emacs -Q --batch -L . -l zydra-layer-tests -f ert-run-tests-batch-and-exit
     touch $out
   '';

@@ -1,5 +1,7 @@
 ;;; zydra-context.el --- What an Emacs view shows, for Zydra's prompt box  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; When you press Enter in the prompt box of an Emacs view window, the desktop
 ;; asks the daemon what that window shows (ZPKM spec v2, sections 4.6 and 6):
 ;;

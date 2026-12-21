@@ -1,5 +1,7 @@
 ;;; zydra-views.el --- Zydra's Emacs views: Notes, Calendar, Inbox and Brain  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; Each view is its own Zydra window running
 ;;
 ;;   emacsclient -s zydra -t -e '(zydra-view "notes")'

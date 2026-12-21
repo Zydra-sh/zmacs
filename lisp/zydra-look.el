@@ -1,5 +1,7 @@
 ;;; zydra-look.el --- The views' colours and header row, from the desktop's theme  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; Zydra's terminals answer colour queries with the desktop's colours: the
 ;; local desktop with its terminal's (or its [theme]), the cloud desktop
 ;; with the client's.  Every new terminal frame asks for them (OSC 10, 11

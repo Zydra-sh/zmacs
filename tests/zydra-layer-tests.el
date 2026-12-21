@@ -1,5 +1,7 @@
 ;;; zydra-layer-tests.el --- ERT for the Zydra look layer  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; emacs -Q --batch -L . -l zydra-layer-tests.el -f ert-run-tests-batch-and-exit
 ;; (with org, and denote on the load path for the notes tests).
 

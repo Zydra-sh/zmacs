@@ -1,5 +1,7 @@
 ;;; zydra-views-tests.el --- Tests for the views' look: colours, header, Notes, Calendar, Inbox, Brain  -*- lexical-binding: t; -*-
 
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; emacs -Q --batch -L DIR -l zydra-notes-tests -l zydra-views-tests -f ert-run-tests-batch-and-exit
 
 ;;; Code:
