@@ -14,31 +14,31 @@ zmacs is the Emacs side of ZPKM, [Zydra](https://zydra.sh)'s notes and planning 
 
 ## Before and after
 
-These shots come from an everyday Emacs 31 config with doom-one, org-modern, valign, meow and breadcrumb, run in a sandbox with sample notes. Before is on the left and after is on the right.
+These shots come from an everyday Emacs 31 config with doom-one, org-modern, valign, meow and breadcrumb, run in a sandbox with sample notes. In each picture the before window is at the top left and the after window sits over it at the bottom right.
 
 Your agenda as a week grid (`M-x zydra-layer-week`, or `z` in the agenda dispatcher). Chips are as tall as the event, repeats show on every day they fall on, and today's column has a line at the current time.
 
-![org-agenda on the left, the week grid on the right, GUI](docs/look-week-gui.png)
+![Before: org-agenda as a list. After: the same week as a grid with time rows, a line at the current time and the view's keys in a header row (GUI)](docs/look-week-gui.png)
 
 Your Denote folder as a note list (`M-x zydra-layer-notes`). Titles instead of file names, tags in the accent colour, newest first. From 120 columns wide a reading pane shows the note at point, along with the notes that link to it.
 
-![The notes folder in Dired on the left, the note list with a reading pane on the right](docs/look-notes-gui.png)
+![Before: the notes folder in Dired, file names only. After: the note list with titles, tags, dates and a reading pane (GUI)](docs/look-notes-gui.png)
 
-The same in a terminal, through `emacsclient -t`:
+The same in a terminal (`emacs -nw`):
 
-![org-agenda and the week grid in a terminal](docs/look-week-terminal.png)
+![Before: org-agenda in a terminal. After: the week grid in a terminal](docs/look-week-terminal.png)
 
 A note through the daemon in a terminal. Before, the frame had 256 colours. The layer starts the daemon with `COLORTERM=truecolor`, so the frame gets the theme's exact colours:
 
-![A note in emacsclient -t, 256 colours before, truecolor after](docs/look-note-terminal.png)
+![A note in emacsclient -t. Before: 256 colours, a dark blue background. After: truecolor, the theme's own colours and a header row with the keys](docs/look-note-terminal.png)
 
 Light, from your own palette (`M-x zydra-layer-toggle-variant`):
 
-![The week grid and the note list in Light](docs/look-light-gui.png)
+![The week grid and, over it, the note list with its reading pane, both in Light](docs/look-light-gui.png)
 
 Zydra's own palette instead of yours, Dark and Light (`M-x zydra-layer-toggle-palette`):
 
-![The week grid in Zydra's Dark and Light presets](docs/look-zydra-palette-gui.png)
+![The week grid in Zydra's palette, Dark at the top left and Light over it at the bottom right](docs/look-zydra-palette-gui.png)
 
 ## Install
 
